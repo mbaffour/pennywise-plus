@@ -1,7 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "PowerShell(Copy-Item \"C:\\\\Users\\\\mbaff\\\\Downloads\\\\Bugeting Web App\\\\ChatGPT Image May 4, 2026, 12_20_46 AM.png\" \"C:\\\\Users\\\\mbaff\\\\Downloads\\\\Bugeting Web App\\\\logo.png\")"
-    ]
-  }
-}
