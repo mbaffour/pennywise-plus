@@ -1,4 +1,4 @@
-const CACHE = 'pennywise-v1';
+const CACHE = 'pennywise-v2';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.json', './logo.png',
   'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap',

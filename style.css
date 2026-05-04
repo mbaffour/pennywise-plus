@@ -111,6 +111,25 @@
   --text-inverse:   #f2ede4;
 }
 
+/* AMBIENT THEME — warm dim, between dark and light */
+[data-theme="ambient"] {
+  --bg-base:        #1a1710;
+  --bg-surface:     #221e15;
+  --bg-elevated:    #2b261b;
+  --bg-input:       #16140e;
+  --bg-hover:       #302b1f;
+  --bg-active:      #3a3426;
+
+  --border-subtle:  #302b1f;
+  --border-medium:  #3e3828;
+  --border-strong:  #564e38;
+
+  --text-primary:   #e2d5b8;
+  --text-secondary: #9a8e72;
+  --text-muted:     #6a6050;
+  --text-inverse:   #1a1710;
+}
+
 /* ── 3. Reset ────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 

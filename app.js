@@ -2585,8 +2585,9 @@ const Views = {
   Settings: {
     render() {
       const theme = State.getSetting('theme','dark');
-      document.getElementById('settings-theme-dark').classList.toggle('active', theme==='dark');
-      document.getElementById('settings-theme-light').classList.toggle('active', theme==='light');
+      document.getElementById('settings-theme-dark').classList.toggle('active',    theme==='dark');
+      document.getElementById('settings-theme-ambient').classList.toggle('active', theme==='ambient');
+      document.getElementById('settings-theme-light').classList.toggle('active',   theme==='light');
       const currency = State.getSetting('currency','$');
       document.getElementById('settings-currency').value = currency;
       document.getElementById('settings-savings-rate').value = State.getSetting('savingsGoalRate',20);
@@ -2663,10 +2664,11 @@ const App = {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('pw_theme', theme);
     State.setSetting('theme', theme);
-    const moon = '🌙', sun = '☀️';
-    document.getElementById('btn-theme-toggle').textContent = theme==='dark' ? moon : sun;
-    document.getElementById('settings-theme-dark').classList.toggle('active',  theme==='dark');
-    document.getElementById('settings-theme-light').classList.toggle('active', theme==='light');
+    const icons = { dark: '🌙', ambient: '🕯️', light: '☀️' };
+    document.getElementById('btn-theme-toggle').textContent = icons[theme] || icons.dark;
+    document.getElementById('settings-theme-dark').classList.toggle('active',    theme==='dark');
+    document.getElementById('settings-theme-ambient').classList.toggle('active', theme==='ambient');
+    document.getElementById('settings-theme-light').classList.toggle('active',   theme==='light');
   },
 
   setAccent(hex) {
@@ -2731,10 +2733,11 @@ const App = {
       backdrop.onclick = e => { if(e.target===backdrop) UI.closeAllModals(); };
     });
 
-    // Theme toggle
+    // Theme toggle — cycles dark → ambient → light → dark
     document.getElementById('btn-theme-toggle').onclick = () => {
-      const cur = document.documentElement.getAttribute('data-theme');
-      this.setTheme(cur==='dark'?'light':'dark');
+      const cycle = { dark: 'ambient', ambient: 'light', light: 'dark' };
+      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      this.setTheme(cycle[cur] || 'dark');
     };
 
     // Quick backup
@@ -2999,15 +3002,8 @@ const App = {
     // Vendor autocomplete in modal
     UI.vendorAutocomplete.init('tx-vendor','vendor-autocomplete');
 
-    // PWA install prompt
-    let installPrompt = null;
-    window.addEventListener('beforeinstallprompt', e => {
-      e.preventDefault(); installPrompt = e;
-      const banner = document.createElement('div');
-      banner.style.cssText='position:fixed;top:0;left:0;right:0;background:var(--accent);color:var(--text-inverse);padding:8px 16px;display:flex;align-items:center;gap:12px;z-index:9999;font-size:var(--text-sm);font-family:var(--font-mono)';
-      banner.innerHTML='<span style="flex:1">📲 Install PennyWise+ for offline access</span><button onclick="installPrompt?.prompt();this.closest(\'div\').remove()" style="background:rgba(0,0,0,0.2);border:none;color:inherit;padding:4px 12px;border-radius:4px;cursor:pointer;font-family:var(--font-mono);font-weight:700">Install</button><button onclick="this.closest(\'div\').remove()" style="background:none;border:none;color:inherit;cursor:pointer;font-size:1.2em">✕</button>';
-      document.body.prepend(banner);
-    });
+    // Suppress PWA install prompt — browser handles install via its own UI
+    window.addEventListener('beforeinstallprompt', e => e.preventDefault());
   },
 
   async init() {
