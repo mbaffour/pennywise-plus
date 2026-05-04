@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Introducing PennyWise+ — Track smarter. Spend wiser.</title>
+  <meta name="description" content="PennyWise+ is a free, private, fully browser-based personal finance tracker. No accounts, no servers, no fees.">
+  <meta property="og:title" content="Introducing PennyWise+">
+  <meta property="og:description" content="A private, beautiful personal finance tracker that lives entirely in your browser.">
+  <meta property="og:image" content="logo.png">
+  <script>
+    (function(){ var t=localStorage.getItem('pw_theme')||'dark'; document.documentElement.setAttribute('data-theme',t); })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600&display=swap">
+  <style>
+    :root {
+      --bg:       #0d0d0b;
+      --surface:  #141412;
+      --elevated: #1c1c19;
+      --border:   #2a2a26;
+      --text:     #f2ede4;
+      --muted:    #a09a8e;
+      --dim:      #6b6560;
+      --accent:   #f5a623;
+      --income:   #4caf82;
+      --expense:  #e05c5c;
+      --savings:  #5b9bd5;
+      --mono: 'JetBrains Mono', monospace;
+      --sans: 'Inter', system-ui, sans-serif;
+    }
+    [data-theme="light"] {
+      --bg: #f0ece3; --surface: #faf8f4; --elevated: #fff;
+      --border: #ddd8ce; --text: #1a1916; --muted: #5a5550; --dim: #908880;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.7; -webkit-font-smoothing: antialiased; }
+    a { color: var(--accent); }
+
+    /* ── NAV ── */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 24px;
+      padding: 0 32px; height: 56px;
+    }
+    .nav-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+    .nav-logo img { width: 32px; height: 32px; border-radius: 6px; object-fit: contain; }
+    .nav-logo-name { font-family: var(--mono); font-size: 1rem; font-weight: 700; color: var(--text); }
+    nav a { color: var(--muted); text-decoration: none; font-size: 0.875rem; transition: color 0.15s; }
+    nav a:hover { color: var(--text); }
+    .nav-right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+    .btn-launch {
+      background: var(--accent); color: #0d0d0b; font-family: var(--mono);
+      font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 7px 18px; border-radius: 5px; text-decoration: none; transition: opacity 0.15s;
+    }
+    .btn-launch:hover { opacity: 0.88; }
+    .btn-theme {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 0.8rem;
+      transition: all 0.15s;
+    }
+    .btn-theme:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── HERO ── */
+    .hero {
+      max-width: 760px; margin: 0 auto;
+      padding: 80px 32px 60px;
+      text-align: center;
+    }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.3);
+      border-radius: 999px; padding: 5px 14px;
+      font-family: var(--mono); font-size: 0.7rem; font-weight: 600;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent);
+      margin-bottom: 28px;
+    }
+    .hero h1 {
+      font-family: var(--mono); font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 700; line-height: 1.15; letter-spacing: -0.01em;
+      margin-bottom: 20px;
+    }
+    .hero h1 span { color: var(--accent); }
+    .hero p {
+      font-size: 1.1rem; color: var(--muted); max-width: 540px;
+      margin: 0 auto 36px; line-height: 1.7;
+    }
+    .hero-ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .cta-primary {
+      background: var(--accent); color: #0d0d0b;
+      font-family: var(--mono); font-weight: 700; font-size: 0.875rem;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 12px 28px; border-radius: 6px; text-decoration: none;
+      transition: transform 0.15s, opacity 0.15s;
+    }
+    .cta-primary:hover { transform: translateY(-1px); opacity: 0.9; }
+    .cta-secondary {
+      background: transparent; color: var(--text);
+      border: 1px solid var(--border); font-family: var(--mono);
+      font-size: 0.875rem; font-weight: 600; letter-spacing: 0.04em;
+      padding: 12px 28px; border-radius: 6px; text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .cta-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+    .hero-meta {
+      margin-top: 28px; font-family: var(--mono);
+      font-size: 0.7rem; color: var(--dim); letter-spacing: 0.06em;
+      display: flex; gap: 20px; justify-content: center; flex-wrap: wrap;
+    }
+    .hero-meta span::before { content: '✓  '; color: var(--income); }
+
+    /* ── ARTICLE ── */
+    article { max-width: 720px; margin: 0 auto; padding: 0 32px 80px; }
+    .article-meta {
+      display: flex; align-items: center; gap: 16px;
+      padding: 20px 0; border-top: 1px solid var(--border);
+      margin-bottom: 48px; flex-wrap: wrap;
+    }
+    .article-meta-avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--accent); display: flex; align-items: center;
+      justify-content: center; font-family: var(--mono); font-weight: 700;
+      color: #0d0d0b; font-size: 0.9rem; flex-shrink: 0;
+    }
+    .article-meta-info { flex: 1; }
+    .article-meta-name { font-weight: 600; font-size: 0.9rem; }
+    .article-meta-date { font-size: 0.8rem; color: var(--dim); font-family: var(--mono); }
+
+    h2 {
+      font-family: var(--mono); font-size: 1.4rem; font-weight: 700;
+      margin: 48px 0 16px; letter-spacing: -0.01em;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    h3 { font-family: var(--mono); font-size: 1rem; font-weight: 700; margin: 28px 0 10px; color: var(--accent); letter-spacing: 0.02em; }
+    p { margin-bottom: 18px; color: var(--muted); font-size: 0.975rem; }
+    p strong { color: var(--text); }
+    ul, ol { padding-left: 20px; margin-bottom: 18px; color: var(--muted); font-size: 0.975rem; }
+    li { margin-bottom: 8px; }
+    li strong { color: var(--text); }
+    code {
+      font-family: var(--mono); font-size: 0.82em;
+      background: var(--elevated); border: 1px solid var(--border);
+      border-radius: 4px; padding: 1px 6px; color: var(--accent);
+    }
+    pre {
+      background: var(--elevated); border: 1px solid var(--border);
+      border-radius: 8px; padding: 20px; overflow-x: auto;
+      margin: 20px 0; font-family: var(--mono); font-size: 0.82rem;
+      line-height: 1.6; color: var(--muted);
+    }
+    pre strong { color: var(--accent); }
+    blockquote {
+      border-left: 3px solid var(--accent); margin: 24px 0;
+      padding: 12px 20px; background: rgba(245,166,35,0.05);
+      border-radius: 0 8px 8px 0;
+    }
+    blockquote p { margin: 0; font-style: italic; }
+
+    /* ── FEATURE GRID ── */
+    .feature-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px; margin: 28px 0;
+    }
+    .feature-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px;
+    }
+    .feature-icon { font-size: 1.6em; margin-bottom: 10px; }
+    .feature-title { font-family: var(--mono); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 6px; }
+    .feature-desc { font-size: 0.82rem; color: var(--dim); line-height: 1.5; }
+
+    /* ── QUICK ENTRY DEMO ── */
+    .demo-bar {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px; margin: 24px 0;
+    }
+    .demo-bar-label { font-family: var(--mono); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); margin-bottom: 12px; }
+    .demo-input {
+      background: var(--elevated); border: 1px solid var(--border);
+      border-radius: 7px; padding: 10px 16px; font-family: var(--mono);
+      font-size: 0.85rem; color: var(--muted); width: 100%; margin-bottom: 12px;
+    }
+    .demo-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+    .demo-pill {
+      background: var(--elevated); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 12px;
+      font-family: var(--mono); font-size: 0.75rem; color: var(--muted);
+    }
+
+    /* ── PRIVACY CALLOUT ── */
+    .privacy-box {
+      background: rgba(76,175,130,0.08); border: 1px solid rgba(76,175,130,0.3);
+      border-radius: 10px; padding: 24px; margin: 28px 0;
+      display: flex; gap: 16px; align-items: flex-start;
+    }
+    .privacy-icon { font-size: 1.8em; flex-shrink: 0; }
+    .privacy-title { font-family: var(--mono); font-weight: 700; color: var(--income); margin-bottom: 6px; font-size: 0.9rem; letter-spacing: 0.04em; text-transform: uppercase; }
+    .privacy-text { font-size: 0.88rem; color: var(--muted); line-height: 1.6; }
+
+    /* ── STEPS ── */
+    .steps { counter-reset: step; margin: 24px 0; }
+    .step { display: flex; gap: 16px; margin-bottom: 20px; align-items: flex-start; }
+    .step-num {
+      counter-increment: step;
+      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+      background: var(--accent); color: #0d0d0b;
+      font-family: var(--mono); font-weight: 700; font-size: 0.85rem;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .step-body { flex: 1; padding-top: 4px; }
+    .step-title { font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .step-desc { font-size: 0.88rem; color: var(--dim); line-height: 1.5; }
+
+    /* ── CONTRIBUTE SECTION ── */
+    .contribute-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 16px; margin: 24px 0;
+    }
+    .contribute-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px; text-decoration: none;
+      color: inherit; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .contribute-card:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
+    .contribute-card-icon { font-size: 1.5em; }
+    .contribute-card-title { font-family: var(--mono); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.04em; color: var(--text); }
+    .contribute-card-desc { font-size: 0.8rem; color: var(--dim); line-height: 1.5; }
+
+    /* ── SHORTCUTS TABLE ── */
+    .shortcuts-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem; }
+    .shortcuts-table th { font-family: var(--mono); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    .shortcuts-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--muted); }
+    .shortcuts-table tr:last-child td { border-bottom: none; }
+    kbd {
+      display: inline-flex; align-items: center;
+      padding: 2px 7px; font-family: var(--mono); font-size: 0.78em;
+      background: var(--elevated); border: 1px solid var(--border);
+      border-radius: 4px; color: var(--muted); vertical-align: middle;
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      border-top: 1px solid var(--border); padding: 40px 32px;
+      text-align: center; color: var(--dim); font-size: 0.8rem;
+      font-family: var(--mono);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 640px) {
+      nav { padding: 0 16px; gap: 12px; }
+      .hero { padding: 48px 16px 40px; }
+      article { padding: 0 16px 48px; }
+      .contribute-grid { grid-template-columns: 1fr; }
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── NAV ──────────────────────────────────────────────────────── -->
+<nav>
+  <a class="nav-logo" href="index.html">
+    <img src="logo.png" alt="PennyWise+">
+    <span class="nav-logo-name">PennyWise+</span>
+  </a>
+  <a href="#how-to-use">How to use</a>
+  <a href="#contribute">Contribute</a>
+  <a href="https://github.com/mbaffour/pennywise-plus" target="_blank" rel="noopener">GitHub</a>
+  <div class="nav-right">
+    <button class="btn-theme" id="btn-theme" onclick="toggleTheme()">☀ Light</button>
+    <a class="btn-launch" href="index.html">Launch App →</a>
+  </div>
+</nav>
+
+<!-- ── HERO ─────────────────────────────────────────────────────── -->
+<div class="hero">
+  <div class="hero-badge">🎉 Now live — v1.0.0</div>
+  <h1>Introducing <span>PennyWise+</span></h1>
+  <p>A beautiful, private personal finance tracker that lives entirely in your browser. No accounts. No servers. No subscriptions. Just you and your money.</p>
+  <div class="hero-ctas">
+    <a class="cta-primary" href="index.html">Launch PennyWise+ →</a>
+    <a class="cta-secondary" href="https://github.com/mbaffour/pennywise-plus" target="_blank" rel="noopener">View on GitHub</a>
+  </div>
+  <div class="hero-meta">
+    <span>100% free</span>
+    <span>No account needed</span>
+    <span>Works offline</span>
+    <span>Your data stays local</span>
+    <span>Open source</span>
+  </div>
+</div>
+
+<!-- ── ARTICLE ───────────────────────────────────────────────────── -->
+<article>
+
+  <div class="article-meta">
+    <div class="article-meta-avatar">MB</div>
+    <div class="article-meta-info">
+      <div class="article-meta-name">Michael Baffour Awuah</div>
+      <div class="article-meta-date">May 4, 2026 &nbsp;·&nbsp; 6 min read &nbsp;·&nbsp; v1.0.0</div>
+    </div>
+  </div>
+
+  <h2>Why I built PennyWise+</h2>
+
+  <p>
+    Most finance apps want your bank login, charge a monthly fee, or quietly sell your spending data to advertisers.
+    I wanted something different: a tool that respects your privacy, looks great, and actually helps you understand your money — without any of the baggage.
+  </p>
+
+  <p>
+    The idea behind the name and logo is simple: <strong>having little and doing more with it.</strong> The orbiting currency symbols in the logo represent the chaos of untracked money — scattered, unstructured. PennyWise+ catches it, sorts it, and turns it into clarity. You can't structure chaos. But you can track it, and tracking it changes everything.
+  </p>
+
+  <blockquote>
+    <p>"Track smarter. Spend wiser." — Every cent accounted for, every decision informed.</p>
+  </blockquote>
+
+  <h2>What it does</h2>
+
+  <div class="feature-grid">
+    <div class="feature-card">
+      <div class="feature-icon">⬡</div>
+      <div class="feature-title">Dashboard</div>
+      <div class="feature-desc">At-a-glance income vs spending, Financial Health Score, insights, and budget quick-look</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">↕</div>
+      <div class="feature-title">Transactions</div>
+      <div class="feature-desc">Full CRUD with search, filters, tags, receipts, needs/wants labels, and undo delete</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">◫</div>
+      <div class="feature-title">Budget</div>
+      <div class="feature-desc">Per-category monthly limits with arc gauge, progress bars, and overspend alerts</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">∿</div>
+      <div class="feature-title">Analytics</div>
+      <div class="feature-desc">5 chart tabs: spending, trends, merchants, breakdown, and a daily spending heatmap</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">◎</div>
+      <div class="feature-title">Savings Goals</div>
+      <div class="feature-desc">Track targets with ring progress, projected completion dates, and monthly contributions</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⚙</div>
+      <div class="feature-title">Auto-Rules</div>
+      <div class="feature-desc">Map merchants to categories automatically — plain text or regex patterns</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⇄</div>
+      <div class="feature-title">CSV Import</div>
+      <div class="feature-desc">4-step wizard with auto column detection, duplicate prevention, and rule application</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⊟</div>
+      <div class="feature-title">Reports</div>
+      <div class="feature-desc">Print-ready monthly/quarterly summaries with category breakdown and top merchants</div>
+    </div>
+  </div>
+
+  <p>Everything stores in <strong>IndexedDB</strong> — a reliable browser database that persists across sessions and can hold thousands of transactions without slowing down.</p>
+
+  <div class="privacy-box">
+    <div class="privacy-icon">🔒</div>
+    <div>
+      <div class="privacy-title">Radical privacy by design</div>
+      <div class="privacy-text">No network requests are made with your financial data. Zero. PennyWise+ never phones home. There's no server, no API, no telemetry. Your transactions, budgets, and goals live only in your browser's local storage. Export a backup file to your own drive — that's the only copy that ever exists.</div>
+    </div>
+  </div>
+
+  <!-- ── HOW TO USE ──────────────────────────────────────────────── -->
+  <h2 id="how-to-use">How to use PennyWise+</h2>
+
+  <h3>1. Quick Entry — the fastest way to log</h3>
+  <p>The Quick Entry bar is always at the top of every page. Just type a natural-language shorthand and press <kbd>Enter</kbd>:</p>
+
+  <div class="demo-bar">
+    <div class="demo-bar-label">Quick Entry bar</div>
+    <div class="demo-input">47.50 groceries — press Enter ↵</div>
+    <div class="demo-examples">
+      <span class="demo-pill">"47.50 groceries"</span>
+      <span class="demo-pill">"netflix 15.99 subscription"</span>
+      <span class="demo-pill">"coffee 4.50 wants"</span>
+      <span class="demo-pill">"salary 3200 income"</span>
+      <span class="demo-pill">"rent 1200 fixed"</span>
+      <span class="demo-pill">"uber 22 transport"</span>
+    </div>
+  </div>
+
+  <p>The parser extracts the amount, guesses the category from keywords and your auto-rules, and shows a confirmation chip with an <strong>EDIT</strong> link if you want to add more detail.</p>
+
+  <h3>2. Add a full transaction</h3>
+  <p>Press <kbd>N</kbd> from anywhere (or click <strong>+ Add</strong>) to open the full transaction modal. Fill in:</p>
+  <ul>
+    <li><strong>Date, Amount, Type</strong> — expense or income</li>
+    <li><strong>Category & Subcategory</strong> — pick from defaults or your custom categories</li>
+    <li><strong>Vendor, Payment Method, Notes, Tags</strong></li>
+    <li><strong>Needs / Wants</strong> and <strong>Fixed / Variable</strong> labels for the 50/30/20 rule</li>
+    <li><strong>Receipt photo</strong> — stored locally in your browser</li>
+    <li><strong>Recurring</strong> — marks it to auto-repeat monthly, weekly, yearly, etc.</li>
+  </ul>
+
+  <h3>3. Import your bank CSV</h3>
+  <p>Go to <strong>Import / Export → CSV Import</strong> and follow the 4-step wizard:</p>
+  <div class="steps">
+    <div class="step"><div class="step-num">1</div><div class="step-body"><div class="step-title">Upload</div><div class="step-desc">Drop your bank's CSV file or click to browse. Download your statement from your bank's website first.</div></div></div>
+    <div class="step"><div class="step-num">2</div><div class="step-body"><div class="step-title">Map columns</div><div class="step-desc">PennyWise+ auto-detects Date, Amount, and Description with confidence scores (HIGH / MEDIUM / LOW). Adjust any column if needed.</div></div></div>
+    <div class="step"><div class="step-num">3</div><div class="step-body"><div class="step-title">Review</div><div class="step-desc">Preview all rows. Duplicates are highlighted in amber. Toggle skip-duplicates and auto-apply-rules checkboxes.</div></div></div>
+    <div class="step"><div class="step-num">4</div><div class="step-body"><div class="step-title">Import</div><div class="step-desc">One click imports everything. A result screen shows how many were imported vs skipped.</div></div></div>
+  </div>
+
+  <h3>4. Set budgets</h3>
+  <p>Go to <strong>Budget</strong>, pick a month, and set per-category limits. The arc gauge shows overall usage. Each category row shows a color-coded progress bar — green (OK), amber (warning at 80%), red (over budget). Copy last month's budgets with one click.</p>
+
+  <h3>5. Track savings goals</h3>
+  <p>Go to <strong>Goals</strong> and create targets — Emergency Fund, Vacation, New Car, anything. Each goal shows a ring progress chart, current vs target amount, projected completion date, and an <strong>+ Add</strong> button to record contributions.</p>
+
+  <h3>6. Set auto-categorization rules</h3>
+  <p>Go to <strong>Rules</strong> and add merchant → category mappings. Examples:</p>
+  <pre>HEB              → Groceries
+Netflix          → Subscriptions
+/spotify|apple/i → Subscriptions   (regex)
+Shell            → Transport</pre>
+  <p>Rules apply automatically when you import CSVs or use Quick Entry.</p>
+
+  <h3>7. Back up your data</h3>
+  <p>Click <strong>↓ Backup</strong> in the sidebar footer anytime. This downloads a <code>pennywise-backup-YYYY-MM-DD.json</code> file to your computer. To restore, go to <strong>Import / Export → Restore from Backup</strong> and upload it.</p>
+  <p><strong>Back up before clearing browser data.</strong> Browser storage is not permanent — it can be wiped by clearing cache, switching browsers, or reinstalling the OS.</p>
+
+  <h3>8. Keyboard shortcuts</h3>
+  <table class="shortcuts-table">
+    <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>N</kbd></td><td>Open new transaction modal</td></tr>
+      <tr><td><kbd>Q</kbd></td><td>Focus the Quick Entry bar</td></tr>
+      <tr><td><kbd>/</kbd></td><td>Jump to Transactions search</td></tr>
+      <tr><td><kbd>G</kbd> <kbd>D</kbd></td><td>Go to Dashboard</td></tr>
+      <tr><td><kbd>G</kbd> <kbd>T</kbd></td><td>Go to Transactions</td></tr>
+      <tr><td><kbd>G</kbd> <kbd>B</kbd></td><td>Go to Budget</td></tr>
+      <tr><td><kbd>G</kbd> <kbd>A</kbd></td><td>Go to Analytics</td></tr>
+      <tr><td><kbd>Ctrl/⌘</kbd> <kbd>S</kbd></td><td>Quick backup download</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Show all shortcuts</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close modal / overlay</td></tr>
+    </tbody>
+  </table>
+
+  <h3>9. Print a report</h3>
+  <p>Go to <strong>Reports</strong>, select a report type (monthly, quarterly, annual, or custom range), click <strong>Generate</strong>, then <strong>Print / Save PDF</strong>. The layout is clean — sidebar and buttons are hidden, only the report content prints.</p>
+
+  <h3>10. Install as a desktop/mobile app</h3>
+  <p>PennyWise+ is a Progressive Web App (PWA). When you open it in Chrome or Edge, you'll see an <strong>"Install PennyWise+"</strong> banner. Click Install to add it to your home screen or taskbar — it'll open in its own window and work offline.</p>
+
+  <!-- ── CONTRIBUTE ────────────────────────────────────────────── -->
+  <h2 id="contribute">Contribute & Feedback</h2>
+
+  <p>PennyWise+ is open source. All improvements, bug reports, and feature ideas are welcome on GitHub. Here's how to get involved:</p>
+
+  <div class="contribute-grid">
+    <a class="contribute-card" href="https://github.com/mbaffour/pennywise-plus/issues/new?template=bug_report.md&labels=bug" target="_blank" rel="noopener">
+      <div class="contribute-card-icon">🐛</div>
+      <div class="contribute-card-title">Report a Bug</div>
+      <div class="contribute-card-desc">Something not working? Open a bug report with steps to reproduce and your browser info.</div>
+    </a>
+    <a class="contribute-card" href="https://github.com/mbaffour/pennywise-plus/issues/new?template=feature_request.md&labels=enhancement" target="_blank" rel="noopener">
+      <div class="contribute-card-icon">💡</div>
+      <div class="contribute-card-title">Request a Feature</div>
+      <div class="contribute-card-desc">Have an idea for a new feature or improvement? Share it as a feature request.</div>
+    </a>
+    <a class="contribute-card" href="https://github.com/mbaffour/pennywise-plus/issues/new?labels=question" target="_blank" rel="noopener">
+      <div class="contribute-card-icon">❓</div>
+      <div class="contribute-card-title">Ask a Question</div>
+      <div class="contribute-card-desc">Not sure how something works? Open a question issue and we'll help.</div>
+    </a>
+    <a class="contribute-card" href="https://github.com/mbaffour/pennywise-plus/fork" target="_blank" rel="noopener">
+      <div class="contribute-card-icon">🍴</div>
+      <div class="contribute-card-title">Fork & Contribute</div>
+      <div class="contribute-card-desc">Fork the repo, make your changes, and open a pull request. All contributions welcome.</div>
+    </a>
+  </div>
+
+  <h3>What makes a great bug report</h3>
+  <ul>
+    <li><strong>Steps to reproduce</strong> — exactly what you clicked/typed</li>
+    <li><strong>Expected behavior</strong> — what should have happened</li>
+    <li><strong>Actual behavior</strong> — what actually happened</li>
+    <li><strong>Browser & OS</strong> — e.g. "Chrome 124 on Windows 11"</li>
+    <li><strong>Console errors</strong> — open DevTools → Console and paste any red errors</li>
+  </ul>
+
+  <h3>What makes a great feature request</h3>
+  <ul>
+    <li><strong>The problem you're trying to solve</strong> — not just the solution</li>
+    <li><strong>How often you'd use it</strong> — daily, weekly, monthly?</li>
+    <li><strong>Any workaround</strong> you're currently using</li>
+  </ul>
+
+  <h3>Roadmap ideas (v1.1+)</h3>
+  <ul>
+    <li>Multi-currency support with live exchange rates (offline-cached)</li>
+    <li>Debt payoff tracker (avalanche / snowball methods)</li>
+    <li>Net worth tracker (assets + liabilities)</li>
+    <li>Shared household mode (merge two JSON backups)</li>
+    <li>Dark mode calendar with spending heatmap on dashboard</li>
+    <li>Bill reminder engine with push notifications</li>
+    <li>Export to Excel (.xlsx)</li>
+    <li>Tax category labels (deductible / non-deductible)</li>
+  </ul>
+
+  <h2>Technical notes</h2>
+  <p>PennyWise+ is intentionally dependency-light. The only external libraries are <strong>Chart.js 4</strong> (charts) and <strong>Google Fonts</strong> (typography). Everything else is vanilla HTML, CSS, and JavaScript — no framework, no build step, no node_modules.</p>
+  <p>All data lives in <strong>IndexedDB</strong> with a <code>yearMonth</code> indexed field on every transaction for fast monthly queries without full table scans. The service worker caches all app assets for offline use.</p>
+  <p>The codebase is a single <code>app.js</code> file organized as named module objects: <code>DB</code>, <code>Transactions</code>, <code>Budgets</code>, <code>Goals</code>, <code>Rules</code>, <code>Analytics</code>, <code>Insights</code>, <code>CSVImport</code>, <code>Charts</code>, <code>UI</code>, <code>QuickEntry</code>, <code>Router</code>, <code>Views</code>, <code>App</code>.</p>
+
+</article>
+
+<!-- ── FOOTER ─────────────────────────────────────────────────── -->
+<footer>
+  <p style="margin-bottom:8px">
+    <a href="index.html">Launch App</a> &nbsp;·&nbsp;
+    <a href="https://github.com/mbaffour/pennywise-plus" target="_blank" rel="noopener">GitHub</a> &nbsp;·&nbsp;
+    <a href="https://github.com/mbaffour/pennywise-plus/issues" target="_blank" rel="noopener">Issues</a> &nbsp;·&nbsp;
+    <a href="https://github.com/mbaffour/pennywise-plus/blob/master/README.md" target="_blank" rel="noopener">Docs</a>
+  </p>
+  <p>PennyWise+ · MIT License · Built with ♥ by Michael Baffour Awuah</p>
+  <p style="margin-top:6px;color:rgba(160,154,142,0.5)">Your data stays in your browser. Always.</p>
+</footer>
+
+<script>
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('pw_theme', next);
+    document.getElementById('btn-theme').textContent = next === 'dark' ? '☀ Light' : '🌙 Dark';
+  }
+  // Set initial button text
+  const t = document.documentElement.getAttribute('data-theme');
+  document.getElementById('btn-theme').textContent = t === 'dark' ? '☀ Light' : '🌙 Dark';
+</script>
+</body>
+</html>

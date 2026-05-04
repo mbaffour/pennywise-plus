@@ -2,6 +2,8 @@
 
 **Track smarter. Spend wiser.**
 
+**[Launch App](https://mbaffour.github.io/pennywise-plus/) · [Read the Blog Post](https://mbaffour.github.io/pennywise-plus/blog.html)**
+
 A fully client-side personal finance tracker that keeps all your data private in your browser. No accounts, no servers, no tracking.
 
 ---
@@ -132,6 +134,25 @@ pennywise-plus/
 - **Chart.js 4** — interactive charts via CDN
 - **Google Fonts** — JetBrains Mono + Inter via CDN
 - **Service Worker** — offline caching (PWA)
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature requests are welcome.
+
+- **[Report a bug](https://github.com/mbaffour/pennywise-plus/issues/new?template=bug_report.md)** — something broken or behaving unexpectedly
+- **[Request a feature](https://github.com/mbaffour/pennywise-plus/issues/new?template=feature_request.md)** — an idea or improvement you'd like to see
+- **[Ask a question](https://github.com/mbaffour/pennywise-plus/issues/new)** — anything else
+
+To contribute code:
+
+1. Fork the repo
+2. Make your changes (all logic is in `app.js`, styles in `style.css`)
+3. Test locally: `npx serve .` and open `http://localhost:3000`
+4. Open a pull request with a clear description of what you changed and why
+
+There's no build step — pure HTML/CSS/JS. No framework required.
 
 ---
 
