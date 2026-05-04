@@ -1,0 +1,21 @@
+Date,Amount,Type,Category,Subcategory,Vendor,PaymentMethod,Notes,Tags,NeedsWants,FixedVariable,Recurring
+2026-05-01,3200.00,income,Income,,Employer Payroll,bank,May salary,salary,needs,fixed,yes
+2026-05-02,87.50,expense,Groceries,,HEB,credit,Weekly grocery run,"food,weekly",needs,variable,no
+2026-05-03,15.99,expense,Subscriptions,,Netflix,credit,,entertainment,wants,fixed,yes
+2026-05-04,52.00,expense,Transport,Gas,Shell,debit,,transport,needs,variable,no
+2026-05-05,35.00,expense,Food & Dining,,Chipotle,credit,Lunch with team,dining,wants,variable,no
+2026-05-06,1200.00,expense,Housing,Rent,Apartment Rent,bank,May rent,,needs,fixed,yes
+2026-05-07,9.99,expense,Subscriptions,,Spotify,credit,,music,wants,fixed,yes
+2026-05-08,124.50,expense,Groceries,,Whole Foods,credit,Weekly shop,food,needs,variable,no
+2026-05-09,45.00,expense,Fitness,,Planet Fitness,debit,Monthly membership,,needs,fixed,yes
+2026-05-10,18.75,expense,Food & Dining,,Local Coffee,cash,Morning coffee,coffee,wants,variable,no
+2026-05-11,89.00,expense,Healthcare,,CVS Pharmacy,credit,Prescriptions,,needs,variable,no
+2026-05-12,22.00,expense,Transport,,Uber,credit,Airport ride,transport,needs,variable,no
+2026-05-13,299.00,expense,Shopping,,Amazon,credit,Home office supplies,shopping,wants,variable,no
+2026-05-14,65.00,expense,Utilities,Electric,City Electric,bank,May electricity bill,utilities,needs,variable,no
+2026-05-15,500.00,income,,,Freelance Project,bank,Side project payment,freelance,,,no
+2026-05-16,78.20,expense,Groceries,,Kroger,debit,Groceries,food,needs,variable,no
+2026-05-17,14.99,expense,Subscriptions,,Hulu,credit,,entertainment,wants,fixed,yes
+2026-05-18,42.00,expense,Food & Dining,,Sushi Restaurant,credit,Date night,dining,wants,variable,no
+2026-05-19,55.00,expense,Transport,Gas,Chevron,debit,,transport,needs,variable,no
+2026-05-20,120.00,expense,Education,,Udemy,credit,Online course,learning,wants,variable,no

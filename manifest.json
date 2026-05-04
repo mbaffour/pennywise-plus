@@ -1,0 +1,15 @@
+{
+  "name": "PennyWise+",
+  "short_name": "PennyWise+",
+  "description": "Track smarter. Spend wiser. Private personal finance tracker.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0d0b",
+  "theme_color": "#f5a623",
+  "icons": [
+    { "src": "logo.png", "sizes": "any", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "categories": ["finance", "productivity"],
+  "screenshots": []
+}
