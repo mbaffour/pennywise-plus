@@ -197,7 +197,7 @@ const State = {
   dashMonth: new Date().getMonth() + 1,
   budgetYear:  new Date().getFullYear(),
   budgetMonth: new Date().getMonth() + 1,
-  txFilters: { search:'', categoryId:'', type:'', month:'', year:'', payment:'' },
+  txFilters: { search:'', categoryId:'', type:'', month:'', year:'', payment:'', dateStart:'', dateEnd:'' },
   txSort: { col:'date', dir:'desc' },
   txPage: 1,
   editingTxId: null,
@@ -460,6 +460,8 @@ const Transactions = {
     } else if (f.month) {
       all = all.filter(t => t.yearMonth && t.yearMonth.endsWith(`-${String(f.month).padStart(2,'0')}`));
     }
+    if (f.dateStart) all = all.filter(t => t.date >= f.dateStart);
+    if (f.dateEnd)   all = all.filter(t => t.date <= f.dateEnd);
     return all;
   },
 
@@ -1764,7 +1766,11 @@ const Views = {
         const [y,m] = (e.target.value||'').split('-');
         State.txFilters.month = m||''; State.txFilters.year = y||''; State.txPage=1; this.refresh();
       };
+      document.getElementById('tx-filter-date-start').onchange = e => { State.txFilters.dateStart = e.target.value; State.txPage=1; this.refresh(); };
+      document.getElementById('tx-filter-date-end').onchange   = e => { State.txFilters.dateEnd = e.target.value; State.txPage=1; this.refresh(); };
       document.getElementById('tx-search').value = State.txFilters.search || '';
+      document.getElementById('tx-filter-date-start').value = State.txFilters.dateStart || '';
+      document.getElementById('tx-filter-date-end').value   = State.txFilters.dateEnd || '';
       document.querySelectorAll('.data-table th[data-sort]').forEach(th => {
         th.onclick = () => {
           if (State.txSort.col === th.dataset.sort) State.txSort.dir = State.txSort.dir==='asc'?'desc':'asc';
@@ -2687,8 +2693,12 @@ const App = {
     UI.toast('Backup downloaded','success');
   },
 
-  async exportCSV() {
-    const txs = await Transactions.getAll();
+  async exportCSV(filtered = false) {
+    // When called from the Transactions view, export only the rows matching the
+    // active filters (search, category, type, payment, month, date range).
+    const anyFilter = f => Object.values(f).some(v => v !== '' && v != null);
+    const useFiltered = filtered && anyFilter(State.txFilters);
+    const txs = useFiltered ? await Transactions.getFiltered() : await Transactions.getAll();
     if (!txs.length) { UI.toast('No transactions to export','warning'); return; }
     const headers = ['Date','Amount','Type','Category','Subcategory','Vendor','PaymentMethod','Notes','Tags','NeedsWants','FixedVariable','Recurring'];
     const rows = txs.map(t => [
@@ -2699,7 +2709,7 @@ const App = {
     const csv = [headers.join(','), ...rows].join('\n');
     const date = new Date().toISOString().split('T')[0];
     Utils.download(csv, `pennywise-transactions-${date}.csv`, 'text/csv');
-    UI.toast('CSV downloaded','success');
+    UI.toast(`${useFiltered ? 'Filtered CSV' : 'CSV'} downloaded (${txs.length} row${txs.length!==1?'s':''})`,'success');
   },
 
   async importJSON(file) {
@@ -2820,7 +2830,7 @@ const App = {
       await Views.Transactions.refresh();
       await Views.Dashboard.refresh();
     };
-    document.getElementById('btn-tx-export-csv').onclick = () => this.exportCSV();
+    document.getElementById('btn-tx-export-csv').onclick = () => this.exportCSV(true);
 
     // Transaction type toggle
     document.getElementById('tx-type-expense').onclick = () => {
@@ -2868,9 +2878,9 @@ const App = {
 
     // Clear filters
     document.getElementById('btn-tx-clear-filters').onclick = () => {
-      State.txFilters = { search:'',categoryId:'',type:'',month:'',year:'',payment:'' };
+      State.txFilters = { search:'',categoryId:'',type:'',month:'',year:'',payment:'',dateStart:'',dateEnd:'' };
       State.txPage=1;
-      ['tx-search','tx-filter-category','tx-filter-type','tx-filter-payment','tx-filter-month'].forEach(id=>{
+      ['tx-search','tx-filter-category','tx-filter-type','tx-filter-payment','tx-filter-month','tx-filter-date-start','tx-filter-date-end'].forEach(id=>{
         const el=document.getElementById(id);
         if(el)el.value='';
       });

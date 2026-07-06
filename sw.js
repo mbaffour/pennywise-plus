@@ -6,7 +6,11 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}));
+  // Cache each asset independently so one failed request (e.g. a cross-origin
+  // CDN that is offline) does not abort the entire precache like addAll would.
+  e.waitUntil(caches.open(CACHE).then(c =>
+    Promise.allSettled(ASSETS.map(a => c.add(a)))
+  ).catch(() => {}));
   self.skipWaiting();
 });
 

@@ -945,6 +945,14 @@ ul, ol { list-style: none; }
 
 .filter-select:focus { outline: none; border-color: var(--accent); }
 
+/* Date-range filter inputs: drop the dropdown chevron, keep native date picker */
+input.filter-select[type="date"] {
+  background-image: none;
+  padding-right: var(--sp-3);
+  cursor: text;
+  color-scheme: light dark;
+}
+
 /* Data Table */
 .table-wrap {
   overflow-x: auto;
