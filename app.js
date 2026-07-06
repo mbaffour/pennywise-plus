@@ -330,7 +330,7 @@ const Utils = {
   },
 
   esc(str) {
-    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   },
 
   clamp(v, min, max) { return Math.max(min, Math.min(max, v)); },
@@ -1490,7 +1490,7 @@ const QuickEntry = {
     const id = await Transactions.add({ ...parsed, date: Utils.today() });
     const cat = State.getCat(parsed.categoryId);
     const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `✓ Added ${Utils.fmt(parsed.amount)} → ${cat.icon} ${cat.name} <a onclick="Views.Transactions.openEdit(${id})">EDIT</a>`;
+    confirm.innerHTML = `✓ Added ${Utils.fmt(parsed.amount)} → ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)} <a onclick="Views.Transactions.openEdit(${id})">EDIT</a>`;
     confirm.classList.add('show');
     setTimeout(() => confirm.classList.remove('show'), 4000);
     await Views.Dashboard.refresh();
@@ -1635,7 +1635,7 @@ const Views = {
       legend.innerHTML = top5.map(c=>`
         <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-xs)">
           <div style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></div>
-          <span style="flex:1;color:var(--text-secondary)">${c.icon} ${c.name}</span>
+          <span style="flex:1;color:var(--text-secondary)">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</span>
           <span style="font-family:var(--font-mono);color:var(--text-primary)">${Utils.fmt(c.amount)}</span>
           <span style="color:var(--text-muted)">${c.pct.toFixed(0)}%</span>
         </div>`).join('');
@@ -1657,7 +1657,7 @@ const Views = {
       if (insights.length) {
         iList.innerHTML = insights.map(ins=>`
           <div class="insight-item ${ins.type}">
-            <div class="insight-icon">${ins.icon}</div>
+            <div class="insight-icon">${Utils.esc(ins.icon)}</div>
             <div class="insight-body">
               <div class="insight-title">${Utils.esc(ins.title)}</div>
               <div class="insight-text">${Utils.esc(ins.body)}</div>
@@ -1677,7 +1677,7 @@ const Views = {
           const fillClass = b.status==='over'?'danger':b.status==='warning'?'warning':'';
           return `<div style="margin-bottom:10px">
             <div style="display:flex;justify-content:space-between;font-size:var(--text-xs);margin-bottom:4px">
-              <span style="color:var(--text-secondary)">${cat.icon} ${cat.name}</span>
+              <span style="color:var(--text-secondary)">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span>
               <span style="font-family:var(--font-mono);color:var(--text-${b.status==='over'?'expense':b.status==='warning'?'warning':'muted'})">${Utils.fmt(b.spent)} / ${Utils.fmt(b.amount)}</span>
             </div>
             <div class="progress-bar-wrap"><div class="progress-bar-fill ${fillClass}" style="width:${pct}%"></div></div>
@@ -1725,7 +1725,7 @@ const Views = {
       body.innerHTML = `
         <div class="weekly-metric"><span class="weekly-metric-label">Total spent this week</span><span class="weekly-metric-value">${Utils.fmt(ws.spent)}</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">vs last week</span><span class="weekly-metric-value" style="color:${pctColor}">${pctDir} ${Math.abs(ws.pctChange).toFixed(0)}%</span></div>
-        <div class="weekly-metric"><span class="weekly-metric-label">Top category</span><span class="weekly-metric-value">${ws.topCat ? ws.topCat.icon+' '+ws.topCat.name : '—'}</span></div>
+        <div class="weekly-metric"><span class="weekly-metric-label">Top category</span><span class="weekly-metric-value">${ws.topCat ? Utils.esc(ws.topCat.icon)+' '+Utils.esc(ws.topCat.name) : '—'}</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">No-spend days</span><span class="weekly-metric-value" style="color:var(--income)">${ws.noSpendDays} / 7</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">Income this week</span><span class="weekly-metric-value" style="color:var(--income)">${Utils.fmt(ws.income)}</span></div>`;
     },
@@ -1796,7 +1796,7 @@ const Views = {
         return `<tr>
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
           <td><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor)||'<em style="color:var(--text-muted)">—</em>'}</span>${receipt}</td>
-          <td><span class="badge" style="background:${cat.color}22;color:${cat.color}">${cat.icon} ${cat.name}</span></td>
+          <td><span class="badge" style="background:${cat.color}22;color:${cat.color}">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></td>
           <td class="amount-cell ${t.type}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
           <td>${t.needsWants?`<span class="badge badge-${t.needsWants}">${t.needsWants}</span>`:''} ${t.recurring?'<span class="badge badge-recurring">↻</span>':''} ${tags}</td>
@@ -1815,10 +1815,10 @@ const Views = {
       cardList.innerHTML = slice.map(t => {
         const cat = State.getCat(t.categoryId);
         return `<div class="tx-card" data-id="${t.id}">
-          <div class="tx-card-icon" style="background:${cat.color}22">${cat.icon}</div>
+          <div class="tx-card-icon" style="background:${cat.color}22">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
             <div class="tx-card-vendor">${Utils.esc(t.vendor||'Unnamed')}</div>
-            <div class="tx-card-meta">${Utils.fmtDate(t.date,'short')} · ${cat.name}</div>
+            <div class="tx-card-meta">${Utils.fmtDate(t.date,'short')} · ${Utils.esc(cat.name)}</div>
           </div>
           <div class="tx-card-amount ${t.type}">${this._fmtAmt(t)}</div>
           <button class="btn-icon" data-action="edit" data-id="${t.id}">✎</button>
@@ -2023,8 +2023,8 @@ const Views = {
         const statusText = b.status==='over'?`Over by ${Utils.fmt(b.spent-b.amount)}`:b.status==='warning'?`${pct.toFixed(0)}% used — watch out!`:`${Utils.fmt(b.remaining)} remaining`;
         return `<div class="budget-row">
           <div class="budget-row-header">
-            <div class="budget-cat-icon" style="background:${cat.color}22">${cat.icon}</div>
-            <div class="budget-cat-name">${cat.name}</div>
+            <div class="budget-cat-icon" style="background:${cat.color}22">${Utils.esc(cat.icon)}</div>
+            <div class="budget-cat-name">${Utils.esc(cat.name)}</div>
             <button class="btn-icon btn-sm" data-budget-id="${b.id}" data-budget-catid="${b.categoryId}" onclick="Views.Budget._openBudgetModal(${b.categoryId},${b.amount})">✎</button>
           </div>
           <div class="budget-row-amounts">
@@ -2109,14 +2109,14 @@ const Views = {
       table.innerHTML = cats.slice(0,10).map(c=>`
         <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border-subtle)">
           <div style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></div>
-          <span style="flex:1;font-size:var(--text-sm)">${c.icon} ${c.name}</span>
+          <span style="flex:1;font-size:var(--text-sm)">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</span>
           <span style="font-family:var(--font-mono);font-size:var(--text-sm)">${Utils.fmt(c.amount)}</span>
           <span style="color:var(--text-muted);font-size:var(--text-xs);width:36px;text-align:right">${c.pct.toFixed(0)}%</span>
         </div>`).join('');
 
       // Category trend select
       const sel = document.getElementById('cat-trend-select');
-      sel.innerHTML = State.categories.filter(c=>c.id!==18).map(c=>`<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
+      sel.innerHTML = State.categories.filter(c=>c.id!==18).map(c=>`<option value="${c.id}">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</option>`).join('');
       sel.onchange = async () => {
         const trend = await Analytics.getMonthlyTrend(6);
         const catId = Number(sel.value);
@@ -2293,7 +2293,7 @@ const Views = {
         return `<div class="rule-row ${r.isActive?'':'inactive'}">
           <div class="rule-pattern">${Utils.esc(r.merchantPattern)}</div>
           <div class="rule-arrow">→</div>
-          <div class="rule-category"><span style="background:${cat.color}22;color:${cat.color};padding:2px 6px;border-radius:3px;font-size:var(--text-xs)">${cat.icon} ${cat.name}</span></div>
+          <div class="rule-category"><span style="background:${cat.color}22;color:${cat.color};padding:2px 6px;border-radius:3px;font-size:var(--text-xs)">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></div>
           <label class="toggle-switch" title="${r.isActive?'Active':'Inactive'}">
             <input type="checkbox" ${r.isActive?'checked':''} onchange="Rules.toggle(${r.id}).then(()=>Views.Rules.refresh())">
             <span class="toggle-slider"></span>
@@ -2558,7 +2558,7 @@ const Views = {
           <div class="report-section-title">Spending by Category</div>
           <table class="data-table" style="font-size:var(--text-sm)">
             <thead><tr><th>Category</th><th>Amount</th><th>% of Total</th></tr></thead>
-            <tbody>${catBreakdown.map(({cat,amount})=>`<tr><td>${cat.icon} ${cat.name}</td><td style="font-family:var(--font-mono)">${Utils.fmt(amount)}</td><td>${totalExp>0?(amount/totalExp*100).toFixed(1):0}%</td></tr>`).join('')}</tbody>
+            <tbody>${catBreakdown.map(({cat,amount})=>`<tr><td>${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(amount)}</td><td>${totalExp>0?(amount/totalExp*100).toFixed(1):0}%</td></tr>`).join('')}</tbody>
           </table>
         </div>
 
@@ -2574,7 +2574,7 @@ const Views = {
           <div class="report-section-title">Largest Transactions</div>
           <table class="data-table" style="font-size:var(--text-sm)">
             <thead><tr><th>Date</th><th>Vendor</th><th>Category</th><th>Amount</th></tr></thead>
-            <tbody>${topTx.map(t=>`<tr><td>${Utils.fmtDate(t.date,'short')}</td><td>${Utils.esc(t.vendor||'—')}</td><td>${State.getCat(t.categoryId).name}</td><td style="font-family:var(--font-mono);color:var(--expense)">${Utils.fmt(t.amount)}</td></tr>`).join('')}</tbody>
+            <tbody>${topTx.map(t=>`<tr><td>${Utils.fmtDate(t.date,'short')}</td><td>${Utils.esc(t.vendor||'—')}</td><td>${Utils.esc(State.getCat(t.categoryId).name)}</td><td style="font-family:var(--font-mono);color:var(--expense)">${Utils.fmt(t.amount)}</td></tr>`).join('')}</tbody>
           </table>
         </div>`:''}
       </div>`;
@@ -2605,7 +2605,7 @@ const Views = {
       list.innerHTML = State.categories.map(c=>`
         <div class="category-item">
           <div class="category-color-dot" style="background:${c.color}"></div>
-          <div class="category-item-icon">${c.icon}</div>
+          <div class="category-item-icon">${Utils.esc(c.icon)}</div>
           <div class="category-item-name">${Utils.esc(c.name)}</div>
           ${c.isCustom?`<div class="category-item-badge">custom</div>
             <button class="btn-icon btn-sm" onclick="Views.Settings._editCat(${c.id})">✎</button>
