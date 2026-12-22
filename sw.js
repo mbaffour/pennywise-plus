@@ -1,8 +1,8 @@
-const CACHE = 'pennywise-v2';
+const CACHE = 'pennywise-v3-mobile';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.json', './logo.png',
   'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js',
+  './vendor/chart.umd.js',
 ];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys =>
-    Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+    Promise.all(keys.filter(k => k.startsWith('pennywise-') && k !== CACHE).map(k => caches.delete(k)))
   ));
   self.clients.claim();
 });

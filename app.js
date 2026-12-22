@@ -1503,7 +1503,7 @@ const QuickEntry = {
 // ═══ 16. ROUTER ══════════════════════════════════════════════════════
 const Router = {
   _routes: ['dashboard','transactions','budget','analytics','goals','rules','import-export','reports','settings'],
-  current: 'dashboard',
+  current: null,
 
   init() {
     window.addEventListener('hashchange', () => this._handle());
@@ -1532,7 +1532,14 @@ const Router = {
     const el = document.getElementById(`view-${view}`);
     if (el) el.classList.add('active');
 
-    document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+    document.querySelectorAll('.nav-item, .mobile-tab[data-view]').forEach(el => {
+      const active = el.dataset.view === view;
+      el.classList.toggle('active', active);
+      if (active) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
+    });
+    document.getElementById('drawer-backdrop').classList.remove('open');
+    document.getElementById('sidebar').classList.remove('drawer-open');
+    document.getElementById('main-content').scrollTop = 0;
 
     const titles = { dashboard:'Dashboard', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Goals', rules:'Rules', 'import-export':'Import / Export', reports:'Reports', settings:'Settings' };
     document.getElementById('topbar-title').textContent = titles[view] || 'PennyWise+';
@@ -1582,6 +1589,21 @@ const Views = {
       }
 
       const { totalExpense, totalIncome, netSavings, savingsRate } = summary;
+      // These badges are computed from existing records. No new data, history or spending incentives.
+      const [monthRecords, monthBudgets, savingsGoals] = await Promise.all([
+        Transactions.getByDateRange(`${y}-${String(m).padStart(2,'0')}-01`, `${y}-${String(m).padStart(2,'0')}-${new Date(y,m,0).getDate()}`),
+        Budgets.getForMonth(m,y), Goals.getAll()
+      ]);
+      const milestoneStatus = { records: monthRecords.length > 0, budget: monthBudgets.some(b=>Number(b.amount)>0), goals: savingsGoals.some(g=>Number(g.targetAmount)>0) };
+      const count = Object.values(milestoneStatus).filter(Boolean).length;
+      document.getElementById('milestone-count').textContent = `${count} / 3`;
+      document.getElementById('milestone-progress').value = count;
+      document.querySelectorAll('[data-milestone]').forEach(row=>{
+        const done=milestoneStatus[row.dataset.milestone];
+        row.classList.toggle('done',done);
+        row.querySelector('.milestone-check').textContent=done?'✓':'○';
+        row.setAttribute('aria-label',row.querySelector('strong').textContent + (done?' — completed':' — not yet completed'));
+      });
       document.getElementById('dash-period-label').textContent = label;
 
       // Onboarding
@@ -2730,7 +2752,7 @@ const App = {
 
   _bindGlobal() {
     // Nav items
-    document.querySelectorAll('.nav-item[data-view]').forEach(el => {
+    document.querySelectorAll('.nav-item[data-view], .mobile-tab[data-view]').forEach(el => {
       el.onclick = () => Router.navigate(el.dataset.view);
       el.onkeydown = e => e.key==='Enter' && Router.navigate(el.dataset.view);
     });
@@ -2766,7 +2788,7 @@ const App = {
     });
 
     // Add transaction buttons
-    ['btn-dash-add','btn-tx-add','btn-tx-empty-add','btn-onboard-add','btn-fab','btn-mobile-add'].forEach(id => {
+    ['btn-dash-add','btn-tx-add','btn-tx-empty-add','btn-onboard-add','btn-fab','btn-mobile-add','btn-tab-add'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.onclick = () => Views.Transactions.openAdd();
     });
