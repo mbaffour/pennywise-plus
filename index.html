@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="PennyWise+ — Track smarter. Spend wiser. Personal finance tracker that keeps all your data private in your browser.">
   <meta name="theme-color" content="#f5a623">
   <title>PennyWise+ — Track smarter. Spend wiser.</title>
@@ -217,6 +217,17 @@
             <div class="stat-meta" id="stat-health-label" style="font-size:var(--text-xs);color:var(--text-muted)">No data yet</div>
           </div>
         </div>
+
+        <section class="card milestones-card" aria-labelledby="milestone-title">
+          <div class="milestone-head"><div><p class="milestone-eyebrow">YOUR MONEY ROUTINE</p><h2 id="milestone-title">Planning milestones</h2></div><span id="milestone-count" class="milestone-count" aria-live="polite">0 / 3</span></div>
+          <p class="milestone-caption">Small steps toward clarity, not a score of your financial worth. No streaks to lose.</p>
+          <progress id="milestone-progress" value="0" max="3" aria-label="Planning milestones completed"></progress>
+          <div class="milestone-list">
+            <button type="button" class="milestone-row" data-milestone="records" onclick="App.navigate('transactions')"><span class="milestone-check" aria-hidden="true">○</span><span><strong>Record activity</strong><small>At least one entry this month</small></span><span aria-hidden="true">›</span></button>
+            <button type="button" class="milestone-row" data-milestone="budget" onclick="App.navigate('budget')"><span class="milestone-check" aria-hidden="true">○</span><span><strong>Make a plan</strong><small>Set a monthly budget</small></span><span aria-hidden="true">›</span></button>
+            <button type="button" class="milestone-row" data-milestone="goals" onclick="App.navigate('goals')"><span class="milestone-check" aria-hidden="true">○</span><span><strong>Choose a goal</strong><small>Set any positive savings target</small></span><span aria-hidden="true">›</span></button>
+          </div>
+        </section>
 
         <!-- Income vs Spending Bar -->
         <div class="card" style="margin-bottom:var(--sp-5)">
@@ -1035,6 +1046,15 @@
   </main>
 </div>
 
+<!-- Mobile tab bar: same routes as desktop, no duplicate data or state -->
+<nav class="mobile-tabs" aria-label="Quick navigation">
+  <button class="mobile-tab" data-view="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-7v-7h-4v7H3z"/></svg>Home</button>
+  <button class="mobile-tab" data-view="transactions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Activity</button>
+  <button class="mobile-tab mobile-add" id="btn-tab-add" aria-label="Add transaction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+  <button class="mobile-tab" data-view="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/></svg>Budget</button>
+  <button class="mobile-tab" data-view="goals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l8-8"/></svg>Goals</button>
+</nav>
+
 <!-- FAB (mobile quick add) -->
 <button class="fab" id="btn-fab" aria-label="Add transaction">+</button>
 
@@ -1368,7 +1388,7 @@
 <!-- ================================================================
      SCRIPTS
      ================================================================ -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="./vendor/chart.umd.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
