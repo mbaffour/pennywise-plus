@@ -16,7 +16,6 @@ const ROOT = process.argv[2];
 const errors = [];
 class Loader extends ResourceLoader {
   fetch(url, opts) {
-    if (url.includes('chart.umd.js')) return Promise.resolve(Buffer.from('window.Chart = class { constructor(){ } destroy(){} update(){} };'));
     if (url.startsWith('http://localhost/')) { try { return Promise.resolve(readFileSync(path.join(ROOT, new URL(url).pathname))); } catch (e) { return Promise.resolve(Buffer.from('')); } }
     return Promise.resolve(Buffer.from(''));
   }

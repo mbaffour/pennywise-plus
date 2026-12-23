@@ -516,7 +516,7 @@ Shell            → Transport</pre>
   </ul>
 
   <h2>Technical notes</h2>
-  <p>PennyWise+ is intentionally dependency-light. The only external libraries are <strong>Chart.js 4</strong> (charts) and <strong>Google Fonts</strong> (typography). Everything else is vanilla HTML, CSS, and JavaScript — no framework, no build step, no node_modules.</p>
+  <p>PennyWise+ is intentionally dependency-light. It ships the <strong>Inter</strong> font, <strong>Lucide</strong> icons and <strong>Tesseract.js</strong>, which reads receipts. Everything else, charts included, is vanilla HTML, CSS, and JavaScript — no framework, no build step, no node_modules.</p>
   <p>All data lives in <strong>IndexedDB</strong> with a <code>yearMonth</code> indexed field on every transaction for fast monthly queries without full table scans. The service worker caches all app assets for offline use.</p>
   <p>The codebase is a single <code>app.js</code> file organized as named module objects: <code>DB</code>, <code>Transactions</code>, <code>Budgets</code>, <code>Goals</code>, <code>Rules</code>, <code>Analytics</code>, <code>Insights</code>, <code>CSVImport</code>, <code>Charts</code>, <code>UI</code>, <code>QuickEntry</code>, <code>Router</code>, <code>Views</code>, <code>App</code>.</p>
 

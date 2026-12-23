@@ -83,3 +83,13 @@ data and stay as they chose them.
 
 - Nothing read from a photo is saved until the person has checked it. The receipt's total wins over the lines, and any difference is shown.
 - `gamify.js`, `icons.js`, `receipt.js`, `receipt.css` and `vendor/ocr/` are the same in PennyWise+ Finance. Change both together.
+
+## Charts
+
+`charts.js` and `charts.css` draw every chart with HTML and SVG. The same two files ship in PennyWise+ and PennyWise+ Finance: change both together.
+
+- **One colour per meaning.** Income is blue, spending amber, money kept green, a shortfall red. Income and spending are not green and red, because many people cannot tell those apart.
+- **Lengths before slices.** Ranked bars in one colour for "which is biggest". A ring only for shares of one total, with five parts at most and the rest as "Other".
+- **Every chart can be read.** Point, tap or use the arrow keys. The figure above the chart changes, and a table is there for screen readers.
+- **Movement shows change.** Bars go from the old value to the new one, and a number rolls only when it changed. Nothing loops, and reduced motion turns it all off.
+- No gradients, glow, 3D or second y-axis.

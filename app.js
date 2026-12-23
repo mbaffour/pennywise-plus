@@ -236,6 +236,9 @@ const State = {
 const Utils = {
   currency() { return State.getSetting('currency', CONFIG.CURRENCY); },
 
+  // The same as fmt, for passing to the charts.
+  money: v => Utils.fmt(v),
+
   fmt(amount, showSign = false) {
     const sym = this.currency();
     const abs = Math.abs(amount);
@@ -764,9 +767,21 @@ const Analytics = {
     return result;
   },
 
-  async getTopVendors(month, year, limit = 10) {
-    const { topVendors } = await Transactions.getSummary(month, year);
-    return topVendors.slice(0, limit);
+  // The month chosen, or the last six months when there is none.
+  async getPeriod(month, year) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5);
+    const from = `${Utils.yearMonth(d)}-01`;
+    const txs = month ? await Transactions.getByYearMonth(month, year) : (await Transactions.getAll()).filter(t => t.date >= from && t.date <= Utils.today());
+    const expenses = txs.filter(t => t.type === 'expense'), income = txs.filter(t => t.type === 'income');
+    const total = l => l.reduce((s, t) => s + t.amount, 0);
+    const by = (l, fn) => { const map = new Map(); l.forEach(t => map.set(fn(t), (map.get(fn(t)) || 0) + t.amount)); return [...map].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value); };
+    return { txs, expenses, income, spent: total(expenses), got: total(income), by };
+  },
+
+  // The biggest five categories in their own colours, and the rest together in grey.
+  topParts(cats) {
+    const rest = cats.slice(5).reduce((s, c) => s + c.amount, 0);
+    return [...cats.slice(0, 5).map(c => ({ name: `${c.icon} ${c.name}`, value: c.amount, color: c.color })), ...(rest > 0 ? [{ name: 'Other', value: rest, color: 'var(--text-muted)' }] : [])];
   },
 
   async getNeedsWants(month, year) {
@@ -776,31 +791,6 @@ const Analytics = {
     const wants    = exp.filter(t=>t.needsWants==='wants').reduce((s,t)=>s+t.amount,0);
     const untagged = exp.filter(t=>!t.needsWants).reduce((s,t)=>s+t.amount,0);
     return { needs, wants, untagged };
-  },
-
-  async getFixedVariable(month, year) {
-    const txs = await Transactions.getByYearMonth(month, year);
-    const exp = txs.filter(t => t.type === 'expense');
-    const fixed    = exp.filter(t=>t.fixedVariable==='fixed').reduce((s,t)=>s+t.amount,0);
-    const variable = exp.filter(t=>t.fixedVariable==='variable').reduce((s,t)=>s+t.amount,0);
-    const untagged = exp.filter(t=>!t.fixedVariable).reduce((s,t)=>s+t.amount,0);
-    return { fixed, variable, untagged };
-  },
-
-  async getPaymentMethods(month, year) {
-    const txs = await Transactions.getByYearMonth(month, year);
-    const exp = txs.filter(t => t.type === 'expense');
-    const map = {};
-    exp.forEach(t => { map[t.paymentMethod||'other'] = (map[t.paymentMethod||'other']||0) + t.amount; });
-    const total = Object.values(map).reduce((s,v)=>s+v,0);
-    return Object.entries(map).map(([method,amount]) => ({ method, amount, pct: total>0?(amount/total)*100:0 })).sort((a,b)=>b.amount-a.amount);
-  },
-
-  async getRecurring(month, year) {
-    const txs = await Transactions.getByYearMonth(month, year);
-    const rec = txs.filter(t=>t.recurring).reduce((s,t)=>s+t.amount,0);
-    const one = txs.filter(t=>!t.recurring && t.type==='expense').reduce((s,t)=>s+t.amount,0);
-    return { recurring: rec, oneTime: one };
   },
 
   async getDailySpending(month, year) {
@@ -1055,230 +1045,19 @@ const CSVImport = {
 
 
 // ═══ 13. CHARTS ══════════════════════════════════════════════════════
+// The charts themselves are in charts.js. This is only the small progress ring.
+Viz.currency(() => Utils.currency());
 const Charts = {
-  _inst: {},
-
-  // Colours come from the CSS custom properties, read at init, so charts follow the theme.
   css(name, fallback = '#888') {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || fallback;
-  },
-  alpha(color, a) {
-    const m = /^#([0-9a-f]{6})$/i.exec(color);
-    if (!m) return color;
-    const n = parseInt(m[1], 16);
-    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
-  },
-  FONT: "Inter, -apple-system, 'Segoe UI', system-ui, sans-serif",
-
-  _defaults() {
-    return {
-      gridColor:   this.css('--border-subtle', 'rgba(255,255,255,0.06)'),
-      textColor:   this.css('--text-secondary', '#a9a9b3'),
-      fontFamily:  this.FONT,
-    };
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   },
 
-  destroy(id) {
-    if (this._inst[id]) { this._inst[id].destroy(); delete this._inst[id]; }
-  },
-
-  destroyAll() {
-    Object.keys(this._inst).forEach(id => this.destroy(id));
-  },
-
-  _make(id, config) {
-    this.destroy(id);
-    const canvas = document.getElementById(id);
-    if (!canvas) return null;
-    const ctx = canvas.getContext('2d');
-    const chart = new Chart(ctx, config);
-    this._inst[id] = chart;
-    return chart;
-  },
-
-  donut(id, labels, data, colors) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'doughnut',
-      data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: 'transparent', hoverBorderColor: 'rgba(255,255,255,0.2)' }] },
-      options: {
-        responsive: true, maintainAspectRatio: false, cutout: '68%',
-        plugins: {
-          legend: { display: false },
-          tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${Utils.fmt(ctx.raw)} (${((ctx.raw/ctx.dataset.data.reduce((a,b)=>a+b,0))*100).toFixed(1)}%)` } }
-        },
-      }
-    });
-  },
-
-  bar(id, labels, datasets, opts = {}) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'bar',
-      data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } }, tooltip: {} },
-        scales: {
-          x: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } },
-          y: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 }, callback: v => Utils.fmt(v) }, beginAtZero: true }
-        },
-        ...opts,
-      }
-    });
-  },
-
-  line(id, labels, datasets, opts = {}) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'line',
-      data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } } },
-        scales: {
-          x: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } },
-          y: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 }, callback: v => Utils.fmt(v) }, beginAtZero: true }
-        },
-        ...opts,
-      }
-    });
-  },
-
-  hbar(id, labels, data, colors) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'bar',
-      data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 3 }] },
-      options: {
-        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ' ' + Utils.fmt(ctx.raw) } } },
-        scales: {
-          x: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 }, callback: v => Utils.fmt(v) }, beginAtZero: true },
-          y: { grid: { display: false }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } }
-        }
-      }
-    });
-  },
-
-  sparkline(canvasId, dayData, month, year) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    const days = Utils.daysInMonth(month, year);
-    canvas.width  = canvas.offsetWidth || 300;
-    canvas.height = 60;
-    const ctx = canvas.getContext('2d');
-    const vals = Array.from({length: days}, (_, i) => dayData[i+1] || 0);
-    const max  = Math.max(...vals, 1);
-    const w    = canvas.width / days;
-    const h    = canvas.height;
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    ctx.clearRect(0, 0, canvas.width, h);
-    vals.forEach((v, i) => {
-      const bh = Math.max(2, (v / max) * (h - 4));
-      ctx.fillStyle = v > 0 ? 'rgba(245,166,35,0.7)' : (isDark ? '#222220' : '#e8e3da');
-      ctx.fillRect(i * w + 1, h - bh, w - 2, bh);
-    });
-  },
-
-  gaugeArc(canvasId, pct, color) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const cx = canvas.width / 2, cy = canvas.height * 0.7;
-    const r  = Math.min(cx, cy) * 0.85;
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Background arc
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, Math.PI, 0);
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = isDark ? '#2a2a26' : '#ddd8ce';
-    ctx.stroke();
-
-    // Fill arc
-    const clampedPct = Utils.clamp(pct, 0, 100);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, Math.PI, Math.PI + (clampedPct / 100) * Math.PI);
-    ctx.strokeStyle = color || '#f5a623';
-    ctx.stroke();
-
-    // Center text
-    ctx.font = `650 18px ${Charts.FONT}`;
-    ctx.fillStyle = isDark ? '#f2ede4' : '#1a1916';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${clampedPct.toFixed(0)}%`, cx, cy + 6);
-  },
-
-  heatmap(canvasId, dayData, month, year) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    const days  = Utils.daysInMonth(month, year);
-    const firstDow = new Date(year, month - 1, 1).getDay();
-    const cols  = 7, cellSize = 38, pad = 6;
-    const rows  = Math.ceil((firstDow + days) / 7);
-    canvas.width  = cols * (cellSize + pad) + 40;
-    canvas.height = rows * (cellSize + pad) + 30;
-    const ctx   = canvas.getContext('2d');
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    const max   = Math.max(...Object.values(dayData), 1);
-    const labels = ['S','M','T','W','T','F','S'];
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font      = `500 11px ${Charts.FONT}`;
-    ctx.fillStyle = isDark ? '#6b6560' : '#908880';
-    ctx.textAlign = 'center';
-    labels.forEach((l,i) => ctx.fillText(l, i * (cellSize+pad) + cellSize/2 + 20, 12));
-
-    for (let d = 1; d <= days; d++) {
-      const pos  = firstDow + d - 1;
-      const col  = pos % 7, row = Math.floor(pos / 7);
-      const x    = col * (cellSize + pad) + 20;
-      const y    = row * (cellSize + pad) + 20;
-      const val  = dayData[d] || 0;
-      const intensity = val / max;
-      ctx.fillStyle = val > 0 ? `rgba(245,166,35,${0.15 + intensity * 0.85})` : (isDark ? '#1c1c19' : '#e8e3da');
-      ctx.beginPath();
-      ctx.roundRect(x, y, cellSize, cellSize, 4);
-      ctx.fill();
-      ctx.fillStyle = isDark ? '#a09a8e' : '#5a5550';
-      ctx.font = `500 11px ${Charts.FONT}`;
-      ctx.fillText(String(d), x + cellSize/2, y + 14);
-      if (val > 0) {
-        ctx.fillStyle = intensity > 0.6 ? '#fff' : (isDark ? '#f2ede4' : '#1a1916');
-        ctx.font = `500 10px ${Charts.FONT}`;
-        ctx.fillText(Utils.fmt(val).replace(/\.\d+$/,''), x + cellSize/2, y + cellSize - 8);
-      }
-    }
-  },
-
-  goalRing(size, pct, color) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('width', size); svg.setAttribute('height', size);
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    const r = (size - 8) / 2, cx = size/2, cy = size/2;
-    const circ = 2 * Math.PI * r;
-    const dash = (pct/100) * circ;
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    const bg = document.createElementNS('http://www.w3.org/2000/svg','circle');
-    bg.setAttribute('cx',cx); bg.setAttribute('cy',cy); bg.setAttribute('r',r);
-    bg.setAttribute('fill','none'); bg.setAttribute('stroke', isDark?'#2a2a26':'#ddd8ce'); bg.setAttribute('stroke-width','6');
-    const fill = document.createElementNS('http://www.w3.org/2000/svg','circle');
-    fill.setAttribute('cx',cx); fill.setAttribute('cy',cy); fill.setAttribute('r',r);
-    fill.setAttribute('fill','none'); fill.setAttribute('stroke',color); fill.setAttribute('stroke-width','6');
-    fill.setAttribute('stroke-dasharray',`${dash} ${circ-dash}`);
-    fill.setAttribute('stroke-dashoffset', circ/4);
-    fill.setAttribute('stroke-linecap','round');
-    const text = document.createElementNS('http://www.w3.org/2000/svg','text');
-    text.setAttribute('x',cx); text.setAttribute('y',cy+5);
-    text.setAttribute('text-anchor','middle');
-    text.setAttribute('font-size','12'); text.setAttribute('font-family', Charts.FONT);
-    text.setAttribute('font-weight','700');
-    text.setAttribute('fill', isDark?'#f2ede4':'#1a1916');
-    text.textContent = `${Math.round(pct)}%`;
-    svg.appendChild(bg); svg.appendChild(fill); svg.appendChild(text);
-    return svg;
+  ring(size, pct, color, label = `${Math.round(pct)}%`) {
+    const w = size > 80 ? 9 : 6, r = (size - w) / 2, c = size / 2, circ = 2 * Math.PI * r, shown = Utils.clamp(pct, 0, 100) / 100 * circ;
+    return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${Utils.esc(label)}">
+      <circle class="ring-track" cx="${c}" cy="${c}" r="${r}" stroke-width="${w}"/>
+      ${pct > 0 ? `<circle cx="${c}" cy="${c}" r="${r}" stroke-width="${w}" style="stroke:${Utils.esc(color)}" stroke-dasharray="${shown.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>` : ''}
+      <text x="50%" y="50%" font-size="${size > 80 ? 21 : 13}">${Utils.esc(label)}</text></svg>`;
   },
 };
 
@@ -1872,7 +1651,7 @@ const Router = {
       return;
     }
     this.current = view;
-    Charts.destroyAll();
+    Viz.hide();
 
     document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
     const el = document.getElementById(`view-${view}`);
@@ -1965,8 +1744,8 @@ const Views = {
       document.getElementById('view-dashboard').classList.toggle('is-new', blank);
 
       // Stats
-      document.getElementById('stat-income').textContent  = Utils.fmt(totalIncome);
-      document.getElementById('stat-expense').textContent = Utils.fmt(totalExpense);
+      Viz.count('stat-income', `in-${m}-${y}`, totalIncome, Utils.money);
+      Viz.count('stat-expense', `out-${m}-${y}`, totalExpense, Utils.money);
       document.getElementById('stat-savings').textContent = Utils.fmt(netSavings);
       document.getElementById('stat-savings').className   = `stat-value ${netSavings >= 0 ? 'savings' : 'negative'}`;
       document.getElementById('stat-savings-rate').textContent = `${Math.max(0,savingsRate).toFixed(0)}% saved`;
@@ -1994,32 +1773,12 @@ const Views = {
         document.getElementById('split-bar-label').textContent = netSavings >= 0 ? `${Utils.fmt(netSavings)} ahead` : `${Utils.fmt(Math.abs(netSavings))} over`;
       }
 
-      // Trend chart
+      // Six-month trend. Pointing at a month puts its figures in the headline.
       const trend = await Analytics.getMonthlyTrend(6);
-      const tLabels = trend.map(t=>t.label);
-      Charts.bar('chart-trend', tLabels, [
-        { label:'Income',   data: trend.map(t=>t.income),  backgroundColor: Charts.css('--income'),  borderRadius:6, maxBarThickness:22 },
-        { label:'Spending', data: trend.map(t=>t.expense), backgroundColor: Charts.css('--expense'), borderRadius:6, maxBarThickness:22 },
-      ]);
+      this._trend('chart-trend', 'home-trend', trend);
 
-      // Donut
       const cats = await Analytics.getSpendingByCategory(m, y);
-      const top5 = cats.slice(0,5);
-      const other = cats.slice(5).reduce((s,c)=>s+c.amount,0);
-      const dLabels = [...top5.map(c=>c.name), ...(other>0?['Other']:[])];
-      const dData   = [...top5.map(c=>c.amount), ...(other>0?[other]:[])];
-      const dColors = [...top5.map(c=>c.color), ...(other>0?[Charts.css('--bg-active')]:[] )];
-      Charts.donut('chart-donut', dLabels, dData, dColors);
-
-      // Donut legend
-      const legend = document.getElementById('donut-legend');
-      legend.innerHTML = top5.map(c=>`
-        <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-xs)">
-          <div style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></div>
-          <span style="flex:1;color:var(--text-secondary)">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</span>
-          <span style="font-family:var(--font-mono);color:var(--text-primary)">${Utils.fmt(c.amount)}</span>
-          <span style="color:var(--text-muted)">${c.pct.toFixed(0)}%</span>
-        </div>`).join('');
+      Viz.donut('chart-donut', { key: 'home-donut', name: 'Spending by category', parts: Analytics.topParts(cats), fmt: Utils.money, centre: 'spent' });
 
       // 50/30/20 rule
       const nw = await Analytics.getNeedsWants(m, y);
@@ -2120,6 +1879,16 @@ const Views = {
       show('stat-expense-trend', expense, sumOf('expense'), false);
     },
 
+    _trend(id, key, trend) {
+      const total = k => trend.reduce((s, t) => s + t[k], 0), net = total('income') - total('expense');
+      const kept = n => n >= 0 ? `${Utils.fmt(n)} kept` : `${Utils.fmt(-n)} over`;
+      Viz.columns(id, {
+        key, name: 'Income and spending by month', labels: trend.map(t => t.label), titles: trend.map(t => `${t.label} ${t.year}`), fmt: Utils.money,
+        series: [{ name: 'Income', tone: 'in', values: trend.map(t => t.income) }, { name: 'Spending', tone: 'out', values: trend.map(t => t.expense) }],
+        head: i => i === null ? ['Last 6 months', kept(net), `${Utils.fmt(total('expense'))} spent`] : [`${trend[i].label} ${trend[i].year}`, kept(trend[i].net), `${Utils.fmt(trend[i].expense)} spent`],
+      });
+    },
+
     // Running total of spending against an even pace to the budget.
     async _renderPace(m, y, budget) {
       const el = document.getElementById('hero-pace');
@@ -2131,21 +1900,13 @@ const Views = {
       for (let d = 1; d <= last; d++) { total += daily[d] || 0; run.push(total); }
       el.classList.toggle('hidden', !(total > 0));
       if (!(total > 0)) return;
-      const W = 480, H = 120, top = Math.max(total, budget || 0) * 1.06;
-      const X = d => (d / dim) * W, Y = v => H - (v / top) * H;
-      const pts = [[0, H], ...run.map((v, i) => [X(i + 1), Y(v)])];
-      const line = pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
-      const [ex, ey] = pts.at(-1);
-      el.innerHTML = `
-        <div class="pace-plot">
-          <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Spent ${Utils.esc(Utils.fmt(total))} by day ${last}${budget ? `; an even pace would be ${Utils.esc(Utils.fmt(budget * last / dim))}` : ''}">
-            ${budget ? `<line class="pace-even" x1="0" y1="${H}" x2="${W}" y2="${Y(budget).toFixed(1)}"/>` : ''}
-            <polygon class="pace-area" points="${line} ${ex.toFixed(1)},${H}"/>
-            <polyline class="pace-line" points="${line}"/>
-          </svg>
-          <i class="pace-dot" style="left:${(ex / W * 100).toFixed(2)}%;top:${(ey / H * 100).toFixed(2)}%"></i>
-        </div>
-        <div class="pace-legend"><span><i class="pace-key"></i>Spent</span>${budget ? '<span><i class="pace-key even"></i>Even pace to your budget</span>' : ''}</div>`;
+      const day = d => new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      Viz.line('hero-pace', {
+        key: `pace-${y}-${m}`, name: 'Spent so far', labels: [], titles: run.map((_, i) => day(i + 1)), values: run, span: dim, fmt: Utils.money, axes: false, height: window.innerWidth < 720 ? 84 : 104,
+        guide: budget ? { name: 'Even pace', at: i => budget * (i + 1) / dim } : null,
+        rows: i => [[Utils.fmt(daily[i + 1] || 0), 'that day', '']],
+      });
+      if (budget) el.insertAdjacentHTML('beforeend', '<div class="pace-legend"><span><i class="pace-key"></i>Spent</span><span><i class="pace-key even"></i>Even pace to your budget</span></div>');
     },
 
     async _renderHero(period, m, y, summary) {
@@ -2164,7 +1925,7 @@ const Views = {
       if (period === 'week') {
         const ws = await Transactions.getWeeklySummary(0);
         $('hero-label').textContent = 'Spent this week';
-        $('hero-amount').textContent = Utils.fmt(ws.spent);
+        Viz.count('hero-amount', 'week-' + m + y, ws.spent, Utils.money);
         $('hero-amount').classList.remove('negative');
         const dir = ws.pctChange > 0 ? 'more' : 'less';
         $('hero-meta').textContent = ws.pctChange === 0 ? 'The same as last week' : `${Math.abs(ws.pctChange).toFixed(0)}% ${dir} than last week`;
@@ -2178,7 +1939,7 @@ const Views = {
       if (ov.set && ov.budgeted > 0) {
         const left = ov.budgeted - ov.spent;
         $('hero-label').textContent = left >= 0 ? 'Left to spend' : 'Over budget';
-        $('hero-amount').textContent = Utils.fmt(Math.abs(left));
+        Viz.count('hero-amount', 'left-' + m + y, Math.abs(left), Utils.money);
         $('hero-amount').classList.toggle('negative', left < 0);
         $('hero-meta').textContent = `${Utils.fmt(ov.spent)} of ${Utils.fmt(ov.budgeted)} spent`;
         bar.style.width = `${Utils.clamp(ov.pct, 0, 100)}%`;
@@ -2195,7 +1956,7 @@ const Views = {
       } else {
         const net = summary.netSavings;
         $('hero-label').textContent = net >= 0 ? 'Net saved' : 'Spent more than earned';
-        $('hero-amount').textContent = Utils.fmt(Math.abs(net));
+        Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
         $('hero-meta').textContent = `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
         bar.parentElement.classList.add('hidden');
@@ -2510,8 +2271,9 @@ const Views = {
       document.getElementById('budget-days-left').textContent       = m === now.getMonth()+1 && y === now.getFullYear() ? Utils.daysLeftInMonth() + 1 : '—';
       document.getElementById('btn-budget-overall').textContent     = overall.set ? 'Edit overall budget' : 'Set overall budget';
 
-      Charts.gaugeArc('budget-gauge', overall.set ? Math.min(100,overall.pct) : (overall.spent>0?100:0),
-        overall.pct>=100?Charts.css('--danger'):overall.pct>=80?Charts.css('--warning'):Charts.css('--income'));
+      document.getElementById('budget-gauge').innerHTML = overall.set
+        ? Charts.ring(116, overall.pct, `var(${overall.pct>=100?'--danger':overall.pct>=80?'--warning':'--accent'})`)
+        : Charts.ring(116, 0, '', '—');
 
       const list = document.getElementById('budget-list');
       if (!progress.length) {
@@ -2581,11 +2343,11 @@ const Views = {
   // ── ANALYTICS ──────────────────────────────────────────────────
   Analytics: {
     _activeTab: 'spending',
-    _month: null, _year: null,
+    _month: undefined, _year: undefined,   // a month of null is the last six months
 
     async render() {
       const now = new Date();
-      if (!this._month) { this._month = now.getMonth()+1; this._year = now.getFullYear(); }
+      if (this._month === undefined) { this._month = now.getMonth()+1; this._year = now.getFullYear(); }
       this._populateMonthSelect();
       await this._renderTab(this._activeTab);
     },
@@ -2599,18 +2361,19 @@ const Views = {
         const o = document.createElement('option');
         o.value = `${d.getFullYear()}-${d.getMonth()+1}`;
         o.textContent = d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
-        if (i===0) o.selected=true;
         sel.appendChild(o);
       }
+      sel.value = this._month ? `${this._year}-${this._month}` : '';
     },
 
     async _renderTab(tab) {
       this._activeTab = tab;
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+      document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('active', b.dataset.tab===tab); b.setAttribute('aria-selected', b.dataset.tab===tab); });
+      Viz.pill(document.querySelector('#view-analytics .tab-bar'), document.querySelector('.tab-btn.active'));
+      document.getElementById('analytics-month').classList.toggle('hidden', tab==='trends' || tab==='calendar');
       document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id===`tab-${tab}`));
 
       const m = this._month, y = this._year;
-      Charts.destroyAll();
 
       if (tab==='spending') await this._renderSpending(m,y);
       if (tab==='trends')   await this._renderTrends();
@@ -2620,68 +2383,58 @@ const Views = {
     },
 
     async _renderSpending(m,y) {
-      const cats = await Analytics.getSpendingByCategory(m,y);
-      Charts.donut('chart-cat-donut', cats.map(c=>c.name), cats.map(c=>c.amount), cats.map(c=>c.color));
-      const table = document.getElementById('spending-cat-table');
-      table.innerHTML = cats.slice(0,10).map(c=>`
-        <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border-subtle)">
-          <div style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></div>
-          <span style="flex:1;font-size:var(--text-sm)">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</span>
-          <span style="font-family:var(--font-mono);font-size:var(--text-sm)">${Utils.fmt(c.amount)}</span>
-          <span style="color:var(--text-muted);font-size:var(--text-xs);width:36px;text-align:right">${c.pct.toFixed(0)}%</span>
-        </div>`).join('');
+      const p = await Analytics.getPeriod(m, y);
+      const cats = p.by(p.expenses, t => t.categoryId).map(c => ({ ...State.getCat(c.name), amount: c.value }));
+      Viz.flow('chart-flow', { key: 'flow', name: 'Where the money went', income: p.by(p.income, t => t.vendor || State.getCat(t.categoryId).name), spending: cats.map(c => ({ name: c.name, value: c.amount })), fmt: Utils.money });
+      Viz.donut('chart-cat-donut', { key: 'cat-donut', name: 'Spending by category', parts: Analytics.topParts(cats), fmt: Utils.money, centre: 'spent' });
+      Viz.bars('spending-cat-table', { key: 'cat-bars', name: 'Every category', rows: cats.map(c => ({ name: `${c.icon} ${c.name}`, value: c.amount })), whole: p.spent, fmt: Utils.money });
 
       // Category trend select
       const sel = document.getElementById('cat-trend-select');
+      const chosen = Number(sel.value);
       sel.innerHTML = State.categories.filter(c=>c.id!==18).map(c=>`<option value="${c.id}">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</option>`).join('');
       sel.onchange = async () => {
         const trend = await Analytics.getMonthlyTrend(6);
         const catId = Number(sel.value);
         const txsByMonth = await Promise.all(trend.map(t=>Transactions.getByYearMonth(t.month,t.year)));
         const vals = txsByMonth.map((txs,i)=>txs.filter(t=>t.type==='expense'&&t.categoryId===catId).reduce((s,t)=>s+t.amount,0));
-        Charts.line('chart-cat-trend', trend.map(t=>t.label), [{
-          label: State.getCat(catId).name, data: vals, borderColor:Charts.css('--accent'), backgroundColor:Charts.alpha(Charts.css('--accent'),0.08), tension:0.35, fill:true, pointRadius:0, borderWidth:2,
-        }]);
+        Viz.columns('chart-cat-trend', { key: 'cat-trend', name: `${State.getCat(catId).name} by month`, labels: trend.map(t=>t.label), titles: trend.map(t=>`${t.label} ${t.year}`), fmt: Utils.money,
+          series: [{ name: 'Spent', tone: 'out', values: vals }],
+          head: i => i === null ? ['Average month', Utils.fmt(vals.reduce((s, v) => s + v, 0) / (vals.length - Math.max(0, vals.findIndex(v => v > 0))))] : [`${trend[i].label} ${trend[i].year}`, Utils.fmt(vals[i])] });
       };
+      const start = chosen || cats[0]?.id;
+      if (start && sel.querySelector(`option[value="${start}"]`)) sel.value = start;
       sel.dispatchEvent(new Event('change'));
     },
 
     async _renderTrends() {
       const trend = await Analytics.getMonthlyTrend(6);
-      const labels = trend.map(t=>`${t.label} ${t.year}`);
-      Charts.bar('chart-income-expense', labels, [
-        { label:'Income',   data:trend.map(t=>t.income),  backgroundColor: Charts.css('--income'),  borderRadius:6, maxBarThickness:22 },
-        { label:'Spending', data:trend.map(t=>t.expense), backgroundColor: Charts.css('--expense'), borderRadius:6, maxBarThickness:22 },
-      ]);
-      Charts.bar('chart-net-savings', labels, [
-        { label:'Net Savings', data:trend.map(t=>t.net), backgroundColor: trend.map(t=>t.net>=0?Charts.css('--income'):Charts.css('--expense')), borderRadius:6, maxBarThickness:22 }
-      ]);
-      Charts.line('chart-savings-rate', labels, [{
-        label:'Savings Rate %', data:trend.map(t=>t.income>0?(t.net/t.income*100):0),
-        borderColor:Charts.css('--savings'), backgroundColor:Charts.alpha(Charts.css('--savings'),0.08), tension:0.35, fill:true, pointRadius:0, borderWidth:2,
-      }], { scales:{ y:{ ticks:{ callback: v=>`${v}%` } } } });
+      const labels = trend.map(t => t.label), titles = trend.map(t => `${t.label} ${t.year}`);
+      Views.Dashboard._trend('chart-income-expense', 'trend', trend);
+      Viz.columns('chart-net-savings', { key: 'net', name: 'Net saved by month', labels, titles, fmt: v => (v < 0 ? '−' : '') + Utils.fmt(v), series: [{ name: 'Net saved', tone: v => v < 0 ? 'short' : 'kept', values: trend.map(t => t.net) }] });
+      // A month with no income has no savings rate, so it is left out instead of shown as 0%.
+      const rated = trend.filter(t => t.income > 0), rate = t => t.net / t.income * 100, pct = v => `${Math.round(v)}%`;
+      if (rated.length > 1) Viz.line('chart-savings-rate', { key: 'rate', name: 'Savings rate', labels: rated.map(t => t.label), titles: rated.map(t => `${t.label} ${t.year}`), values: rated.map(rate), fmt: pct, tick: pct, tone: 'kept' });
+      else document.getElementById('chart-savings-rate').innerHTML = `<p class="muted">${rated.length ? `${pct(rate(rated[0]))} in ${rated[0].label}. A line appears with a second month of income.` : 'Add income to see how much of it you keep.'}</p>`;
     },
 
     async _renderMerchants(m,y) {
-      const txs = (await Transactions.getAll()).filter(t => t.items?.length && (!m || t.yearMonth === `${y}-${String(m).padStart(2,'0')}`));
+      const txs = (await Analytics.getPeriod(m, y)).txs.filter(t => t.items?.length);
       const bought = Receipt.purchases(txs.map(t => ({ ...t, category: t.categoryId })));
       document.getElementById('bought-list').innerHTML = bought.length
         ? `<ul class="bought">${bought.slice(0,50).map(p => `<li><span>${Utils.esc(p.name)}<small>${Utils.esc(State.getCat(p.category).name)} · ${p.times > 1 ? `${p.times} times, last ${Utils.fmt(p.last)}` : 'once'} on ${Utils.fmtDate(p.lastDate,'short')}</small></span><b>${Utils.fmt(p.total)}</b></li>`).join('')}</ul>`
         : `<p class="muted">Scan a receipt and every item on it is listed here.</p>`;
-      const vendors = await Analytics.getTopVendors(m,y,10);
-      if (!vendors.length) return;
-      Charts.hbar('chart-merchants', vendors.map(v=>v.vendor||'Unknown'), vendors.map(v=>v.amount), vendors.map((_,i)=>`hsl(${i*25},60%,55%)`));
+      const p = await Analytics.getPeriod(m, y);
+      Viz.bars('chart-merchants', { key: 'merchants', name: 'Top merchants', rows: p.by(p.expenses, t => t.vendor || 'No merchant').slice(0, 10), whole: p.spent, fmt: Utils.money });
     },
 
     async _renderBreakdown(m,y) {
-      const nw = await Analytics.getNeedsWants(m,y);
-      Charts.donut('chart-needs-wants',['Needs','Wants','Untagged'],[nw.needs,nw.wants,nw.untagged],[Charts.css('--income'),Charts.css('--warning'),Charts.css('--bg-active')]);
-      const fv = await Analytics.getFixedVariable(m,y);
-      Charts.donut('chart-fixed-variable',['Fixed','Variable','Untagged'],[fv.fixed,fv.variable,fv.untagged],[Charts.css('--savings'),Charts.css('--accent'),Charts.css('--bg-active')]);
-      const pm = await Analytics.getPaymentMethods(m,y);
-      Charts.donut('chart-payment-methods', pm.map(p=>CONFIG.PAYMENT_LABELS[p.method]||p.method), pm.map(p=>p.amount), pm.map((_,i)=>`hsl(${i*50},55%,55%)`));
-      const rec = await Analytics.getRecurring(m,y);
-      Charts.donut('chart-recurring',['Recurring','One-time'],[rec.recurring,rec.oneTime],['#9b7eb8','#7ab3c4']);
+      const p = await Analytics.getPeriod(m, y), of = fn => p.expenses.filter(fn).reduce((s, t) => s + t.amount, 0);
+      const cut = (id, name, parts) => Viz.split(id, { name, fmt: Utils.money, parts: parts.map(([label, tone, value]) => ({ name: label, tone, value })) });
+      cut('chart-needs-wants', 'Needs and wants', [['Needs', 'in', of(t => t.needsWants === 'needs')], ['Wants', 'out', of(t => t.needsWants === 'wants')], ['Not tagged', 'rest', of(t => !['needs', 'wants'].includes(t.needsWants))]]);
+      cut('chart-fixed-variable', 'Fixed and variable', [['Fixed', 'in', of(t => t.fixedVariable === 'fixed')], ['Variable', 'out', of(t => t.fixedVariable === 'variable')], ['Not tagged', 'rest', of(t => !['fixed', 'variable'].includes(t.fixedVariable))]]);
+      cut('chart-recurring', 'Recurring and one-time', [['Recurring', 'in', of(t => t.recurring)], ['One-time', 'out', of(t => !t.recurring)]]);
+      Viz.bars('chart-payment-methods', { key: 'methods', name: 'Payment methods', rows: p.by(p.expenses, t => CONFIG.PAYMENT_LABELS[t.paymentMethod] || t.paymentMethod || 'Not set'), whole: p.spent, fmt: Utils.money });
     },
 
     async _renderCalendar(m,y) {
@@ -2699,7 +2452,8 @@ const Views = {
       const drawHeatmap = async () => {
         const [hy,hm] = sel.value.split('-').map(Number);
         const data = await Analytics.getDailySpending(hm,hy);
-        Charts.heatmap('chart-heatmap',data,hm,hy);
+        const isNow = hy === now.getFullYear() && hm === now.getMonth()+1;
+        Viz.calendar('chart-heatmap', { name: 'Daily spending', year: hy, month: hm, days: data, fmt: Utils.money, today: isNow ? now.getDate() : 32 });
       };
       sel.onchange = drawHeatmap;
       await drawHeatmap();
@@ -2720,8 +2474,7 @@ const Views = {
       grid.innerHTML = goals.map(g => {
         const { pct, remaining, monthsLeft, onTrack } = Goals.calcProgress(g);
         const projected = Goals.projectedDate(g);
-        const ring = Charts.goalRing(64, pct, g.color||'#5b9bd5');
-        const ringHtml = ring.outerHTML;
+        const ringHtml = Charts.ring(64, pct, g.color||'#5b9bd5');
         return `<div class="goal-card">
           <div class="goal-card-header">
             <div class="goal-ring-wrap">${ringHtml}</div>
@@ -3519,7 +3272,7 @@ const App = {
     });
     document.getElementById('analytics-month').onchange = e => {
       const [y,m] = (e.target.value||'').split('-').map(Number);
-      if(y&&m){Views.Analytics._month=m;Views.Analytics._year=y;}
+      Views.Analytics._month = m || null; Views.Analytics._year = y || null;
       Views.Analytics._renderTab(Views.Analytics._activeTab);
     };
 

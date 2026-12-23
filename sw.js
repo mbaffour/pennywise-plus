@@ -1,7 +1,7 @@
-const CACHE = 'pennywise-v6-receipts';
+const CACHE = 'pennywise-v7-charts';
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './receipt.css', './icons.js', './manifest.json', './logo.png',
-  './vendor/chart.umd.js', './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
+  './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './receipt.css', './charts.js', './charts.css', './icons.js', './manifest.json', './logo.png',
+  './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
 ];
 
 // The receipt reader is 7 MB and rarely changes, so it is stored on first use, in a
