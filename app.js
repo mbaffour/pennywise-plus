@@ -520,6 +520,14 @@ const Transactions = {
     return { totalExpense, totalIncome, netSavings, savingsRate, byCategory, topVendors, txs, expenses, income };
   },
 
+  // The month before, up to the same day when the month asked about is still running.
+  async getMonthBefore(m, y) {
+    const now = new Date(), cur = m === now.getMonth() + 1 && y === now.getFullYear();
+    const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y, ym = `${py}-${String(pm).padStart(2,'0')}`;
+    const lastDay = Utils.daysInMonth(pm, py), upTo = cur ? Math.min(now.getDate(), lastDay) : lastDay;
+    return { txs: await this.getByDateRange(`${ym}-01`, `${ym}-${String(upTo).padStart(2,'0')}`), upTo, cur };
+  },
+
   async getWeeklySummary(offsetWeeks = 0) {
     const { start, end } = Utils.weekBounds(offsetWeeks);
     const curr = await this.getByDateRange(start, end);
@@ -544,10 +552,11 @@ const Transactions = {
       const d = Utils._toIso(new Date(s.getFullYear(), s.getMonth(), s.getDate()+i));
       days.push(d);
     }
-    const noSpendDays = days.filter(d => !daySet.has(d)).length;
+    // A day still to come is not a no-spend day
+    const past = days.filter(d => d <= Utils.today()), noSpendDays = past.filter(d => !daySet.has(d)).length;
     const pctChange = prevSpent > 0 ? ((spent - prevSpent) / prevSpent) * 100 : 0;
 
-    return { spent, income, prevSpent, pctChange, topCat, noSpendDays, start, end, days };
+    return { spent, income, prevSpent, pctChange, topCat, noSpendDays, daysSoFar: past.length, start, end, days };
   },
 
   async getVendors() {
@@ -863,7 +872,7 @@ const Analytics = {
 // ═══ 11. INSIGHTS ════════════════════════════════════════════════════
 const Insights = {
   async generate(month, year) {
-    const items = [];
+    const items = [], now = new Date(), isNow = month === now.getMonth() + 1 && year === now.getFullYear();
     try {
       const summary  = await Transactions.getSummary(month, year);
       const { totalExpense, totalIncome, netSavings, savingsRate, byCategory, topVendors, expenses } = summary;
@@ -874,7 +883,7 @@ const Insights = {
       const target = State.getSetting('savingsGoalRate', CONFIG.DEFAULT_SAVINGS_RATE);
       if (totalIncome > 0) {
         if (savingsRate >= target) {
-          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income this month , above your ${target}% target.` });
+          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income this month, above your ${target}% target.` });
         } else if (savingsRate < 0) {
           items.push({ type:'alert', icon:'circle-alert', title:'Spending is above income', body:`You spent ${Utils.fmt(Math.abs(netSavings))} more than you earned this month.` });
         } else {
@@ -903,13 +912,13 @@ const Insights = {
       }
 
       // Month-over-month spike
-      const trend = await Analytics.getMonthlyTrend(2);
-      if (trend.length === 2 && trend[0].expense > 0) {
-        const change = ((trend[1].expense - trend[0].expense) / trend[0].expense) * 100;
+      const before = (await Transactions.getMonthBefore(month, year)).txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      if (before > 0) {
+        const change = (totalExpense - before) / before * 100, by = isNow ? 'by this day last month' : 'the month before';
         if (change > 20) {
-          items.push({ type:'warning', icon:'trending-up', title:'Spending is up', body:`Expenses up ${change.toFixed(0)}% vs last month (${Utils.fmt(trend[1].expense)} vs ${Utils.fmt(trend[0].expense)}).` });
+          items.push({ type:'warning', icon:'trending-up', title:'Spending is up', body:`${Utils.fmt(totalExpense)}${isNow ? ' so far' : ''}, ${change.toFixed(0)}% more than the ${Utils.fmt(before)} spent ${by}.` });
         } else if (change < -10) {
-          items.push({ type:'positive', icon:'trending-down', title:'Spending is down', body:`Expenses down ${Math.abs(change).toFixed(0)}% vs last month Nice progress.` });
+          items.push({ type:'positive', icon:'trending-down', title:'Spending is down', body:`${Math.abs(change).toFixed(0)}% less than the ${Utils.fmt(before)} spent ${by}.` });
         }
       }
 
@@ -930,11 +939,11 @@ const Insights = {
       }
 
       // No-spend days
-      const days = Utils.daysInMonth(month, year);
+      const days = isNow ? new Date().getDate() : Utils.daysInMonth(month, year);
       const spendDays = new Set(expenses.map(t=>t.date)).size;
       const noDays = days - spendDays;
       if (noDays > 0) {
-        items.push({ type:'positive', icon:'calendar-check', title:`${noDays} no-spend days`, body:`You had ${noDays} days with no spending this month — money that stayed yours.` });
+        items.push({ type:'positive', icon:'calendar-check', title:`${noDays} no-spend day${noDays === 1 ? '' : 's'}`, body:`You had ${noDays} day${noDays === 1 ? '' : 's'} with no spending this month — money that stayed yours.` });
       }
 
     } catch(e) { console.error('Insights error', e); }
@@ -1595,6 +1604,7 @@ const Rank = {
     const d = this.data;
     const show = !!d && this.enabled();
     el.classList.toggle('hidden', !show);
+    el.dataset.metal = d?.rank.metal || '';
     document.getElementById('hero-grid')?.classList.toggle('solo', !show);
     if (!show) return;
     const title = this.titleName();
@@ -1828,7 +1838,7 @@ const Views = {
       // Stats
       Viz.count('stat-income', `in-${m}-${y}`, totalIncome, Utils.money);
       Viz.count('stat-expense', `out-${m}-${y}`, totalExpense, Utils.money);
-      document.getElementById('stat-savings').textContent = Utils.fmt(netSavings);
+      document.getElementById('stat-savings').textContent = `${netSavings < 0 ? '−' : ''}${Utils.fmt(netSavings)}`;
       document.getElementById('stat-savings').className   = `stat-value ${netSavings >= 0 ? 'savings' : 'negative'}`;
       document.getElementById('stat-savings-rate').textContent = `${Math.max(0,savingsRate).toFixed(0)}% saved`;
 
@@ -1847,20 +1857,11 @@ const Views = {
         }
       }
 
-      // Split bar
-      if (totalIncome > 0 || totalExpense > 0) {
-        const total = Math.max(totalIncome, totalExpense);
-        document.getElementById('split-income').style.width  = `${(totalIncome/total)*100}%`;
-        document.getElementById('split-expense').style.width = `${(totalExpense/total)*100}%`;
-        document.getElementById('split-bar-label').textContent = netSavings >= 0 ? `${Utils.fmt(netSavings)} ahead` : `${Utils.fmt(Math.abs(netSavings))} over`;
-      }
-
       // Six-month trend. Pointing at a month puts its figures in the headline.
       const trend = await Analytics.getMonthlyTrend(6);
       this._trend('chart-trend', 'home-trend', trend);
 
-      const cats = await Analytics.getSpendingByCategory(m, y);
-      Viz.donut('chart-donut', { key: 'home-donut', name: 'Spending by category', parts: Analytics.topParts(cats), fmt: Utils.money, centre: 'spent' });
+      await this._renderHome(period, m, y, summary);
 
       // 50/30/20 rule
       const nw = await Analytics.getNeedsWants(m, y);
@@ -1940,14 +1941,43 @@ const Views = {
       }
     },
 
+    // The biggest categories as colour tiles, the latest entries, and goals.
+    async _renderHome(period, m, y, summary) {
+      const $ = id => document.getElementById(id), esc = Utils.esc, tint = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#888888';
+      const ranked = Object.entries(summary.byCategory).map(([id, amount]) => ({ id: Number(id), amount, ...State.getCat(Number(id)), catId: Number(id) })).sort((a, b) => b.amount - a.amount);
+      const total = summary.totalExpense, share = v => total ? v / total * 100 : 0, short = p => p > 0 && p < 1 ? 'Under 1%' : `${p.toFixed(0)}%`;
+      const top = ranked.slice(0, ranked.length > 6 ? 5 : 6), rest = ranked.slice(top.length), restSum = rest.reduce((s, c) => s + c.amount, 0);
+      $('home-cats').innerHTML = top.map(c => `<button type="button" class="cat-tile" style="--cat:${tint(c.color)}" onclick="App.showCategory(${c.catId})">
+          <span class="cat-emoji" aria-hidden="true">${esc(c.icon)}</span><span class="cat-name">${esc(c.name)}</span><b>${Utils.fmt(c.amount)}</b>
+          <span class="cat-share"><i style="width:${share(c.amount).toFixed(1)}%"></i></span><small>${short(share(c.amount))} of spending</small></button>`).join('')
+        + (restSum ? `<button type="button" class="cat-tile" style="--cat:var(--text-muted)" onclick="App.navigate('analytics')"><span class="cat-emoji" aria-hidden="true">${rest.slice(0, 3).map(c => esc(c.icon)).join('')}</span><span class="cat-name">${rest.length} more</span><b>${Utils.fmt(restSum)}</b><span class="cat-share"><i style="width:${share(restSum).toFixed(1)}%"></i></span><small>${short(share(restSum))} of spending</small></button>` : '')
+        || `<p class="muted">Nothing spent ${period === 'week' ? 'this week' : 'this month'} yet.</p>`;
+
+      const today = Utils.today(), now = new Date(), isNow = m === now.getMonth() + 1 && y === now.getFullYear();
+      const latest = (isNow ? await Transactions.getAll() : await Transactions.getByYearMonth(m, y)).filter(t => t.date <= today)
+        .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 6);
+      $('home-recent').innerHTML = latest.map(t => { const c = State.getCat(t.categoryId); return `<button type="button" class="recent-row" onclick="Views.Transactions.openEdit(${Number(t.id)})">
+          <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(c.name)} · ${esc(Utils.fmtRelative(t.date))}</small></span>
+          <span class="recent-amount${t.type === 'income' ? ' in' : ''}">${t.type === 'income' ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') || '<p class="muted">No entries in this month.</p>';
+
+      const goals = (await Goals.getAll()).filter(g => Number(g.targetAmount) > 0).sort((a, b) => !!a.completedAt - !!b.completedAt).slice(0, 3);
+      $('home-goals-card').classList.toggle('hidden', !goals.length);
+      $('home-goals').innerHTML = goals.map(g => { const p = Goals.calcProgress(g); return `<div class="home-goal">${Charts.ring(56, p.pct, tint(g.color))}<div><b>${esc(g.name)}</b><small>${p.remaining > 0 ? `${Utils.fmt(p.remaining)} to go` : 'Reached'}</small></div></div>`; }).join('');
+    },
+
+    // The hero's colour says how the month is going, and the jar holds what is left of the plan.
+    _mood(mood, share = null) {
+      const card = document.getElementById('hero-card'), jar = document.getElementById('hero-jar');
+      card.dataset.mood = mood;
+      jar.hidden = share === null;
+      if (share === null) return;
+      const level = share <= 0 ? 0 : Utils.clamp(Math.round(share * 10), 1, 10), src = `./art/jar-${level}.webp`;
+      if (jar.getAttribute('src') !== src) { jar.src = src; jar.classList.remove('settle'); void jar.offsetWidth; jar.classList.add('settle'); }
+    },
+
     // How this month's totals compare with the same days of last month.
     async _renderTrends(period, m, y, income, expense) {
-      const now = new Date();
-      const cur = m === now.getMonth() + 1 && y === now.getFullYear();
-      const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y;
-      const ym = `${py}-${String(pm).padStart(2,'0')}`;
-      const lastDay = Utils.daysInMonth(pm, py), upTo = cur ? Math.min(now.getDate(), lastDay) : lastDay;
-      const prev = period === 'month' ? await Transactions.getByDateRange(`${ym}-01`, `${ym}-${String(upTo).padStart(2,'0')}`) : [];
+      const { txs: prev, upTo, cur } = period === 'month' ? await Transactions.getMonthBefore(m, y) : { txs: [] };
       const sumOf = type => prev.filter(t => t.type === type).reduce((s, t) => s + t.amount, 0);
       const show = (id, value, before, moreIsGood) => {
         const el = document.getElementById(id);
@@ -1988,7 +2018,7 @@ const Views = {
         guide: budget ? { name: 'Even pace', at: i => budget * (i + 1) / dim } : null,
         rows: i => [[Utils.fmt(daily[i + 1] || 0), 'that day', '']],
       });
-      if (budget) el.insertAdjacentHTML('beforeend', '<div class="pace-legend"><span><i class="pace-key"></i>Spent</span><span><i class="pace-key even"></i>Even pace to your budget</span></div>');
+      el.insertAdjacentHTML('beforeend', `<div class="pace-legend"><span><i class="pace-key"></i>${budget ? 'Spent' : `Running total spent${isCurrent ? ' this month' : ''}`}</span>${budget ? '<span><i class="pace-key even"></i>Even pace to your budget</span>' : ''}</div>`);
     },
 
     async _renderHero(period, m, y, summary) {
@@ -1999,9 +2029,7 @@ const Views = {
       const daysLeft = isCurrent ? dim - now.getDate() + 1 : 0;
       $('dash-greeting').textContent = period === 'week' ? 'This week so far'
         : isCurrent ? `Day ${now.getDate()} of ${dim} · ${daysLeft} day${daysLeft===1?'':'s'} left` : 'Month in review';
-      const bar = $('hero-bar-fill'), foot = $('hero-foot');
-      bar.parentElement.classList.remove('hidden');
-      bar.classList.remove('over','warn');
+      const foot = $('hero-foot');
       $('hero-pace').classList.add('hidden');
 
       if (period === 'week') {
@@ -2009,9 +2037,8 @@ const Views = {
         $('hero-label').textContent = 'Spent this week';
         Viz.count('hero-amount', 'week-' + m + y, ws.spent, Utils.money);
         $('hero-amount').classList.remove('negative');
-        const dir = ws.pctChange > 0 ? 'more' : 'less';
-        $('hero-meta').textContent = ws.pctChange === 0 ? 'The same as last week' : `${Math.abs(ws.pctChange).toFixed(0)}% ${dir} than last week`;
-        bar.parentElement.classList.add('hidden');
+        $('hero-meta').textContent = `${Utils.fmt(ws.prevSpent)} in all of last week`;
+        this._mood('calm');
         foot.innerHTML = `<span>${Icon('calendar-check')} ${ws.noSpendDays} no-spend day${ws.noSpendDays===1?'':'s'}</span><span>${Icon('trending-up')} ${Utils.fmt(ws.income)} in</span>`;
         return;
       }
@@ -2024,16 +2051,15 @@ const Views = {
         Viz.count('hero-amount', 'left-' + m + y, Math.abs(left), Utils.money);
         $('hero-amount').classList.toggle('negative', left < 0);
         $('hero-meta').textContent = `${Utils.fmt(ov.spent)} of ${Utils.fmt(ov.budgeted)} spent`;
-        bar.style.width = `${Utils.clamp(ov.pct, 0, 100)}%`;
         const warnAt = State.getSetting('budgetWarnAt', CONFIG.DEFAULT_WARN_PCT);
-        if (ov.pct >= 100) bar.classList.add('over'); else if (ov.pct >= warnAt) bar.classList.add('warn');
+        const gone = isCurrent ? (now.getDate() - 1 + now.getHours() / 24) / dim * 100 : 100, onPace = ov.pct <= gone + 2;
+        this._mood(left < 0 ? 'over' : isCurrent && (!onPace || (ov.pct >= warnAt && ov.pct > gone)) ? 'close' : 'good', left / ov.budgeted);
         if (isCurrent && left > 0) {
           const perDay = left / Math.max(1, daysLeft);
-          const elapsed = (now.getDate() - 1 + now.getHours() / 24) / dim * 100;
-          const pace = ov.pct <= elapsed + 2 ? `${Icon('circle-check')} On pace` : `${Icon('triangle-alert')} Ahead of pace`;
-          foot.innerHTML = `<span><b>${Utils.fmt(perDay)}</b> a day for ${daysLeft} day${daysLeft===1?'':'s'}</span><span class="${ov.pct <= elapsed + 2 ? 'ok' : 'warn'}">${pace}</span>`;
+          const pace = onPace ? `${Icon('circle-check')} On pace` : `${Icon('triangle-alert')} Ahead of pace`;
+          foot.innerHTML = `<span><b>${Utils.fmt(perDay)}</b> a day for ${daysLeft} day${daysLeft===1?'':'s'}</span><span class="hero-pill">${pace}</span>`;
         } else {
-          foot.innerHTML = left >= 0 ? `<span class="ok">${Icon('shield-check')} Finished under budget</span>` : `<span class="warn">${Icon('triangle-alert')} Spent more than planned</span>`;
+          foot.innerHTML = left >= 0 ? `<span class="hero-pill">${Icon('shield-check')} ${isCurrent ? 'Exactly on budget' : 'Finished under budget'}</span>` : `<span class="hero-pill">${Icon('triangle-alert')} Over plan</span>`;
         }
       } else {
         const net = summary.netSavings;
@@ -2041,7 +2067,7 @@ const Views = {
         Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
         $('hero-meta').textContent = `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
-        bar.parentElement.classList.add('hidden');
+        this._mood(net >= 0 ? 'good' : 'over', summary.totalIncome > 0 ? net / summary.totalIncome : 0);
         foot.innerHTML = `<button class="btn btn-secondary btn-sm" onclick="App.navigate('budget')">${Icon('wallet')} Set a monthly budget</button><span class="muted">to see what's left to spend each day</span>`;
       }
     },
@@ -2054,7 +2080,7 @@ const Views = {
         <div class="weekly-metric"><span class="weekly-metric-label">Total spent this week</span><span class="weekly-metric-value">${Utils.fmt(ws.spent)}</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">vs last week</span><span class="weekly-metric-value" style="color:${pctColor}">${pctDir} ${Math.abs(ws.pctChange).toFixed(0)}%</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">Top category</span><span class="weekly-metric-value">${ws.topCat ? Utils.esc(ws.topCat.icon)+' '+Utils.esc(ws.topCat.name) : '—'}</span></div>
-        <div class="weekly-metric"><span class="weekly-metric-label">No-spend days</span><span class="weekly-metric-value" style="color:var(--income)">${ws.noSpendDays} / 7</span></div>
+        <div class="weekly-metric"><span class="weekly-metric-label">No-spend days</span><span class="weekly-metric-value" style="color:var(--income)">${ws.noSpendDays} of ${ws.daysSoFar}</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">Income this week</span><span class="weekly-metric-value" style="color:var(--income)">${Utils.fmt(ws.income)}</span></div>`;
     },
   },
@@ -2095,6 +2121,13 @@ const Views = {
       document.getElementById('tx-filter-date-start').onchange = e => { State.txFilters.dateStart = e.target.value; State.txPage=1; this.refresh(); };
       document.getElementById('tx-filter-date-end').onchange   = e => { State.txFilters.dateEnd = e.target.value; State.txPage=1; this.refresh(); };
       document.getElementById('tx-search').value = State.txFilters.search || '';
+      const fx = State.txFilters;
+      document.getElementById('tx-filter-category').value = fx.categoryId || '';
+      document.getElementById('tx-filter-type').value     = fx.type || '';
+      document.getElementById('tx-filter-payment').value  = fx.payment || '';
+      const monthSel = document.getElementById('tx-filter-month'), ym = fx.month && fx.year ? `${fx.year}-${fx.month}` : '';
+      if (ym && ![...monthSel.options].some(o => o.value === ym)) monthSel.add(new Option(Utils.monthLabel(fx.month, fx.year), ym));
+      monthSel.value = ym;
       document.getElementById('tx-filter-date-start').value = State.txFilters.dateStart || '';
       document.getElementById('tx-filter-date-end').value   = State.txFilters.dateEnd || '';
       document.querySelectorAll('.data-table th[data-sort]').forEach(th => {
@@ -3147,6 +3180,14 @@ const App = {
     UI.toast('Backup downloaded','success');
   },
 
+  // From a tile on Home to that category's entries for the month on show
+  showCategory(id) {
+    State.txFilters = { search:'', categoryId: String(id), type:'expense', month: State.dashPeriod === 'month' ? State.dashMonth : '', year: State.dashPeriod === 'month' ? State.dashYear : '', payment:'', dateStart:'', dateEnd:'' };
+    if (State.dashPeriod === 'week') { const w = Utils.weekBounds(0); State.txFilters.dateStart = w.start; State.txFilters.dateEnd = w.end; }
+    State.txPage = 1;
+    this.navigate('transactions');
+  },
+
   async exportCSV(filtered = false) {
     // When called from the Transactions view, export only the rows matching the
     // active filters (search, category, type, payment, month, date range).
@@ -3447,7 +3488,7 @@ const App = {
     // Weekly digest copy
     document.getElementById('btn-weekly-digest')?.addEventListener('click', async () => {
       const ws = await Transactions.getWeeklySummary(0);
-      const text = `PennyWise+ Weekly Summary\n${ws.start} – ${ws.end}\nSpent: ${Utils.fmt(ws.spent)}\nIncome: ${Utils.fmt(ws.income)}\nTop category: ${ws.topCat?.name||'—'}\nNo-spend days: ${ws.noSpendDays}/7\nvs last week: ${ws.pctChange>=0?'+':''}${ws.pctChange.toFixed(0)}%`;
+      const text = `PennyWise+ Weekly Summary\n${ws.start} – ${ws.end}\nSpent: ${Utils.fmt(ws.spent)}\nIncome: ${Utils.fmt(ws.income)}\nTop category: ${ws.topCat?.name||'—'}\nNo-spend days: ${ws.noSpendDays} of ${ws.daysSoFar}\nvs last week: ${ws.pctChange>=0?'+':''}${ws.pctChange.toFixed(0)}%`;
       navigator.clipboard.writeText(text).then(()=>UI.toast('Digest copied to clipboard','success'));
     });
 

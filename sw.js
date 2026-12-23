@@ -1,8 +1,9 @@
-const CACHE = 'pennywise-v9-import';
+const CACHE = 'pennywise-v10-home';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './receipt.css', './finance-import.js', './charts.js', './charts.css', './art.js', './art.css', './icons.js', './manifest.json', './logo.png',
   './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
   './art/coin-penny.webp', './art/coin-nickel.webp', './art/coin-dime.webp', './art/coin-quarter.webp', './art/coin-half-dollar.webp', './art/coin-silver-dollar.webp', './art/coin-gold-eagle.webp', './art/coin-platinum.webp', './art/medal-bronze.webp', './art/medal-silver.webp', './art/medal-gold.webp', './art/medal-platinum.webp',
+  './art/jar-0.webp', './art/jar-1.webp', './art/jar-2.webp', './art/jar-3.webp', './art/jar-4.webp', './art/jar-5.webp', './art/jar-6.webp', './art/jar-7.webp', './art/jar-8.webp', './art/jar-9.webp', './art/jar-10.webp',
 ];
 
 // The receipt reader is 7 MB and rarely changes, so it is stored on first use, in a

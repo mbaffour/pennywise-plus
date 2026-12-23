@@ -207,12 +207,16 @@
 
         <!-- Hero: this period at a glance + your rank -->
         <div class="hero-grid" id="hero-grid">
-          <section class="card hero-card" aria-labelledby="hero-label">
-            <div class="hero-label" id="hero-label">Left to spend</div>
-            <div class="hero-amount" id="hero-amount">$0.00</div>
-            <div class="hero-meta" id="hero-meta">Set a monthly budget to see what's left.</div>
-            <div class="hero-bar" aria-hidden="true"><div class="hero-bar-fill" id="hero-bar-fill" style="width:0%"></div></div>
-            <div class="hero-foot" id="hero-foot"></div>
+          <section class="card hero-card" id="hero-card" aria-labelledby="hero-label">
+            <div class="hero-main">
+              <div class="hero-words">
+                <div class="hero-label" id="hero-label">Left to spend</div>
+                <div class="hero-amount" id="hero-amount">$0.00</div>
+                <div class="hero-meta" id="hero-meta">Set a monthly budget to see what's left.</div>
+                <div class="hero-foot" id="hero-foot"></div>
+              </div>
+              <img class="hero-jar" id="hero-jar" alt="" width="310" height="360" hidden>
+            </div>
             <div class="hero-pace hidden" id="hero-pace"></div>
           </section>
           <section class="card player-card hidden" id="player-card" aria-label="Your rank"></section>
@@ -221,22 +225,22 @@
         <!-- Stat Cards -->
         <div class="stat-grid" id="stat-grid">
           <div class="stat-card income">
-            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-trending-up"/></svg> Income</div>
+            <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-trending-up"/></svg></span> Income</div>
             <div class="stat-value income" id="stat-income">$0.00</div>
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-income-trend">—</span></div>
           </div>
           <div class="stat-card expense">
-            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-trending-down"/></svg> Spent</div>
+            <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-trending-down"/></svg></span> Spent</div>
             <div class="stat-value expense" id="stat-expense">$0.00</div>
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-expense-trend">—</span></div>
           </div>
           <div class="stat-card savings">
-            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg> Net saved</div>
+            <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg></span> Net saved</div>
             <div class="stat-value savings" id="stat-savings">$0.00</div>
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-savings-rate">—% saved</span></div>
           </div>
           <div class="stat-card health">
-            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg> Health score</div>
+            <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg></span> Health score</div>
             <div class="stat-value accent" id="stat-health">—</div>
             <div class="stat-meta" id="stat-health-label">No data yet</div>
           </div>
@@ -252,20 +256,16 @@
           </div>
         </section>
 
-        <!-- Income vs Spending Bar -->
-        <div class="card split-card">
-          <div class="split-head">
-            <div class="card-title">Income and spending</div>
-            <div class="split-label" id="split-bar-label">—</div>
-          </div>
-          <div class="split-bar" id="split-bar">
-            <div class="split-bar-income" id="split-income" style="width:0%"></div>
-            <div class="split-bar-expense" id="split-expense" style="width:0%"></div>
-          </div>
-          <div class="split-legend">
-            <span><i class="dot" style="background:var(--vz-in)"></i>Income</span>
-            <span><i class="dot" style="background:var(--vz-out)"></i>Spending</span>
-          </div>
+        <!-- Where it went, and the latest entries -->
+        <div class="home-row" id="home-row">
+          <section class="card" id="home-cats-card" aria-labelledby="home-cats-title">
+            <div class="card-header"><h2 class="card-title" id="home-cats-title">Where it went</h2><button class="btn btn-ghost btn-sm" onclick="App.navigate('analytics')">Analytics <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+            <div class="cat-tiles" id="home-cats"></div>
+          </section>
+          <section class="card" id="home-recent-card" aria-labelledby="home-recent-title">
+            <div class="card-header"><h2 class="card-title" id="home-recent-title">Latest</h2><button class="btn btn-ghost btn-sm" onclick="App.navigate('transactions')">See all <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+            <div class="recent" id="home-recent"></div>
+          </section>
         </div>
 
         <!-- Main Dashboard Grid -->
@@ -305,12 +305,13 @@
 
           <div class="dashboard-side">
 
-            <!-- Category Donut -->
-            <div class="card">
+            <!-- Goals -->
+            <div class="card hidden" id="home-goals-card">
               <div class="card-header">
-                <div class="card-title">Spending by category</div>
+                <div class="card-title">Goals</div>
+                <button class="btn btn-ghost btn-sm" onclick="App.navigate('goals')">See all <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
               </div>
-              <div class="stacked"><div id="chart-donut"></div></div>
+              <div class="home-goals" id="home-goals"></div>
             </div>
 
             <!-- 50/30/20 Rule -->
