@@ -1917,6 +1917,8 @@ input.filter-select[type="date"] {
 .export-option:hover { border-color: var(--accent); background: var(--accent-glow2); }
 .export-option-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-secondary); flex-shrink: 0; }
 .export-option-body { flex: 1; }
+.export-option-btn { width: 100%; margin-bottom: var(--sp-6); font: inherit; text-align: left; color: var(--text-primary); }
+.export-option-btn .export-option-title, .export-option-btn .export-option-desc { display: block; }
 .export-option-title { font-weight: 600; font-size: var(--text-base); }
 .export-option-desc { font-size: var(--text-xs); color: var(--text-muted); margin-top: 2px; }
 

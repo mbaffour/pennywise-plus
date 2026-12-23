@@ -1,6 +1,6 @@
-const CACHE = 'pennywise-v8-art';
+const CACHE = 'pennywise-v9-import';
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './receipt.css', './charts.js', './charts.css', './art.js', './art.css', './icons.js', './manifest.json', './logo.png',
+  './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './receipt.css', './finance-import.js', './charts.js', './charts.css', './art.js', './art.css', './icons.js', './manifest.json', './logo.png',
   './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
   './art/coin-penny.webp', './art/coin-nickel.webp', './art/coin-dime.webp', './art/coin-quarter.webp', './art/coin-half-dollar.webp', './art/coin-silver-dollar.webp', './art/coin-gold-eagle.webp', './art/coin-platinum.webp', './art/medal-bronze.webp', './art/medal-silver.webp', './art/medal-gold.webp', './art/medal-platinum.webp',
 ];

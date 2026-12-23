@@ -168,6 +168,16 @@ const DB = {
     });
   },
 
+  // Adds to several stores at once: all of it is saved, or none of it. Returns the new keys.
+  async addAll(groups) {
+    return new Promise((res, rej) => {
+      const names = Object.keys(groups), tx = this.db.transaction(names, 'readwrite'), keys = {};
+      for (const name of names) { keys[name] = []; for (const r of groups[name]) tx.objectStore(name).put(r).onsuccess = e => keys[name].push(e.target.result); }
+      tx.oncomplete = () => res(keys);
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error('Could not save'));
+    });
+  },
+
   async exportAll() {
     const [transactions, categories, budgets, goals, rules, settings] = await Promise.all([
       this.getAll('transactions'), this.getAll('categories'),
@@ -409,7 +419,7 @@ const Transactions = {
   async duplicate(id) {
     const tx = await DB.get('transactions', id);
     if (!tx) return;
-    const { id: _id, createdAt: _c, receiptId: _r, ...rest } = tx;
+    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, ...rest } = tx;
     const today = Utils.today();
     return await DB.put('transactions', { ...rest, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
   },
@@ -435,6 +445,7 @@ const Transactions = {
       receiptId:        data.receiptId || null,     // entries that came from one receipt share it
       items:            Receipt.cleanItems(data.items),
       createdAt:        data.createdAt || new Date().toISOString(),
+      ...(data.financeId ? { financeId: data.financeId } : {}),   // where it came from, so it is never brought in twice
     };
   },
 
@@ -562,8 +573,10 @@ const Transactions = {
         if (!existing && tx.yearMonth !== thisYM) shouldCreate = true;
       }
       if (shouldCreate) {
-        const { id, createdAt, ...rest } = tx;
-        await DB.put('transactions', { ...rest, date: today, yearMonth: thisYM, createdAt: new Date().toISOString() });
+        const { id, createdAt, financeId, ...rest } = tx;
+        const made = { ...rest, date: today, yearMonth: thisYM, createdAt: new Date().toISOString() };
+        await DB.put('transactions', made);
+        all.push(made);   // last month's copy repeats too, and must not add this month's again
         created++;
       }
     }
@@ -1102,12 +1115,13 @@ const UI = {
     if (typeof Rank !== 'undefined') Rank._queue = [];   // dismissing a celebration dismisses the rest
   },
 
-  confirm(msg, title = 'Confirm') {
+  confirm(msg, title = 'Confirm', okLabel = 'Confirm', danger = true) {
     return new Promise(resolve => {
       document.getElementById('modal-confirm-title').textContent = title;
       document.getElementById('modal-confirm-text').textContent  = msg;
       this.openModal('confirm');
       const ok  = document.getElementById('btn-confirm-ok');
+      ok.textContent = okLabel; ok.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
       const can = document.getElementById('btn-confirm-cancel');
       const done = (val) => {
         this.closeModal('confirm');
@@ -1330,6 +1344,73 @@ const Scan = {
     UI.toast(`${Utils.fmt(total)} saved${entries.length > 1 ? ` in ${entries.length} categories` : ''}`, 'success');
     await Router.navigate(State.currentView);
     await Rank.check();
+  },
+};
+
+// Brings PennyWise+ Finance records in: from this browser when both apps are used here, or from its backup file.
+const FromFinance = {
+  found() { try { return FinanceImport.read(localStorage); } catch { return null; } },
+
+  async plan(raw) {
+    const [categories, transactions, budgets, goals, rules] = await Promise.all(['categories', 'transactions', 'budgets', 'goals', 'rules'].map(s => DB.getAll(s)));
+    return FinanceImport.plan(raw, { categories, transactions, budgets, goals, rules, checkins: Rank.prefs().checkins || [] }, Utils.today());
+  },
+
+  // Offers the direct way only when there is something to bring.
+  async offer() {
+    const raw = this.found(), p = raw && await this.plan(raw), ready = !!p?.count;
+    const row = document.getElementById('from-finance');
+    row.querySelector('.export-option-desc').textContent = ready ? `Found ${FinanceImport.summary(p)} in this browser` : p ? 'Everything found in this browser is already here. You can also choose a backup file' : 'Choose a backup file saved from PennyWise+ Finance';
+    const b = document.getElementById('btn-onboard-finance');
+    b.classList.toggle('hidden', !ready);
+    return ready ? raw : null;
+  },
+
+  async start() {
+    const raw = await this.offer();
+    if (raw) await this.bring(raw); else document.getElementById('finance-file-input').click();
+  },
+
+  async file(input) {
+    const f = input.files[0]; input.value = '';
+    if (!f) return;
+    let raw = null;
+    try { raw = JSON.parse(await f.text()); } catch { /* reported below */ }
+    if (FinanceImport.isFinance(raw)) return this.bring(raw);
+    UI.toast('That is not a PennyWise+ Finance backup. In that app, open Settings and choose Backup.', 'warning', 6000);
+  },
+
+  async bring(raw) {
+    const p = await this.plan(raw);
+    if (!p.count) { UI.toast(p.samples && !p.already ? 'Only sample data was found, so there is nothing to bring in' : 'Everything is already here', 'info'); return; }
+    const ok = await UI.confirm([`This adds ${FinanceImport.summary(p)}. Nothing you have here is replaced, and PennyWise+ Finance stays as it is.`, ...FinanceImport.notes(p)].join('\n\n'), 'Bring in PennyWise+ Finance', 'Bring it in', false);
+    if (!ok) return;
+    const before = p.changedRules.map(r => Rules._cache.find(x => x.id === r.id)), prefs = Rank.prefs();
+    try {
+      const keys = await DB.addAll({
+        categories: p.categories, transactions: p.transactions, budgets: p.budgets, goals: p.goals, rules: [...p.changedRules, ...p.rules],
+        settings: p.checkins.length ? [{ key: 'gamify', value: { ...prefs, checkins: [...(prefs.checkins || []), ...p.checkins].sort().slice(-500) } }] : [],
+      });
+      await this._reload();
+      UI.toast(`Brought in ${FinanceImport.summary(p)}`, 'success', 12000, async () => {
+        for (const s of ['transactions', 'budgets', 'goals', 'rules', 'categories']) for (const k of keys[s]) if (!before.some(r => s === 'rules' && r.id === k)) await DB.delete(s, k);
+        if (before.length) await DB.bulkPut('rules', before);
+        if (p.checkins.length) await Rank.savePrefs({ checkins: (Rank.prefs().checkins || []).filter(d => !p.checkins.includes(d)) });
+        await Rank.savePrefs({ seen: null });
+        await this._reload();
+        UI.toast('Import undone', 'info');
+      });
+    } catch (e) {
+      console.error('Finance import', e);
+      UI.toast('It could not be saved, so nothing was changed. ' + (e?.name === 'QuotaExceededError' ? 'This device is out of space.' : ''), 'error', 7000);
+    }
+  },
+
+  async _reload() {
+    await State.load(); await Rules.refresh();
+    await Rank.check({ quiet: true });     // history already made, so no fanfare
+    if (Router.current === 'dashboard') await Views.Dashboard.render(); else Router.navigate('dashboard');
+    this.offer();
   },
 };
 
@@ -1742,6 +1823,7 @@ const Views = {
       document.getElementById('onboarding-card').classList.toggle('hidden', !blank);
       document.getElementById('restore-zone').classList.toggle('hidden', !blank);
       document.getElementById('view-dashboard').classList.toggle('is-new', blank);
+      if (blank) FromFinance.offer();
 
       // Stats
       Viz.count('stat-income', `in-${m}-${y}`, totalIncome, Utils.money);
@@ -2733,6 +2815,8 @@ const Views = {
     _bindExports() {
       document.getElementById('export-json').onclick  = () => App.exportJSON();
       document.getElementById('export-csv').onclick   = () => App.exportCSV();
+      document.getElementById('from-finance').onclick = () => FromFinance.start();
+      FromFinance.offer();
       document.getElementById('restore-json').onclick = () => document.getElementById('restore-file-input').click();
       document.getElementById('restore-file-input').onchange = e => e.target.files[0] && App.importJSON(e.target.files[0]);
       document.getElementById('btn-clear-all').onclick = async () => {
@@ -3086,6 +3170,8 @@ const App = {
     try {
       const text = await file.text();
       const data = JSON.parse(text);
+      // Its backups look alike, but restoring one as ours would wipe everything for records we cannot read.
+      if (FinanceImport.isFinance(data)) return FromFinance.bring(data);
       if (!data.transactions && !data.categories) throw new Error('Invalid backup file');
       const ok = await UI.confirm(`Restore from backup? This will replace all current data. (${data.transactions?.length||0} transactions, exported ${data.exportedAt?.split('T')[0]||'unknown date'})`, 'Restore Backup');
       if (!ok) return;
@@ -3342,6 +3428,9 @@ const App = {
       restoreZone.ondrop = async e => { e.preventDefault(); const f=e.dataTransfer.files[0]; if(f)await this.importJSON(f); };
       restoreInput.onchange = e => e.target.files[0] && this.importJSON(e.target.files[0]);
     }
+
+    document.getElementById('btn-onboard-finance').onclick = () => FromFinance.start();
+    document.getElementById('finance-file-input').onchange = e => FromFinance.file(e.target);
 
     // Mobile drawer
     document.getElementById('btn-drawer-toggle').onclick = () => {

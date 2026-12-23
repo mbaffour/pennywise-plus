@@ -168,6 +168,7 @@
           <div class="onboarding-actions">
             <button class="btn btn-primary btn-lg" id="btn-onboard-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add your first entry</button>
             <button class="btn btn-secondary btn-lg" id="btn-onboard-import" onclick="App.navigate('import-export')"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg> Import a bank CSV</button>
+            <button class="btn btn-secondary btn-lg hidden" id="btn-onboard-finance"><svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg> Bring in PennyWise+ Finance</button>
           </div>
         </div>
 
@@ -813,6 +814,16 @@
 
           <!-- Right: Export & Data Management -->
           <div>
+            <div class="label-caps" style="margin-bottom:16px">Switch from PennyWise+ Finance</div>
+            <button type="button" class="export-option export-option-btn" id="from-finance">
+              <span class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-coins"/></svg></span>
+              <span class="export-option-body">
+                <span class="export-option-title">Bring in PennyWise+ Finance</span>
+                <span class="export-option-desc">Entries, budgets, goals, rules and categories</span>
+              </span>
+              <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
+            </button>
+            <input type="file" id="finance-file-input" accept=".json,application/json" hidden>
             <div class="label-caps" style="margin-bottom:16px">Export and backup</div>
             <div class="export-options">
               <div class="export-option" id="export-json">
@@ -1397,7 +1408,7 @@
       <button class="btn-icon modal-close" data-modal="confirm" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
-      <p id="modal-confirm-text" style="color:var(--text-secondary);line-height:1.6"></p>
+      <p id="modal-confirm-text" style="white-space:pre-line;color:var(--text-secondary);line-height:1.6"></p>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary modal-close" data-modal="confirm" id="btn-confirm-cancel">Cancel</button>
@@ -1458,6 +1469,7 @@
 <script src="icons.js"></script>
 <script src="gamify.js"></script>
 <script src="charts.js"></script>
+<script src="finance-import.js"></script>
 <script src="art.js"></script>
 <script src="receipt.js"></script>
 <script src="app.js"></script>
