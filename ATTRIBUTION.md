@@ -9,4 +9,6 @@ so the app makes no request to another server.
 | **Inter** typeface (variable, Latin and Latin Extended) | `vendor/inter-latin.woff2`, `vendor/inter-latin-ext.woff2`, from `@fontsource-variable/inter` | SIL Open Font License 1.1, © The Inter Project Authors. Full text: `vendor/Inter-OFL.txt` |
 | **Tesseract.js** 7, its WebAssembly core, and English data | `vendor/ocr/`, loaded when a receipt is scanned | Apache License 2.0. Full text: `vendor/ocr/LICENSE.txt` |
 
+The 3D coins and medals (`art/`) are our own models, made with Blender (`tools/art/`). The emblems on the coins are Lucide icons. They are not pictures of real currency.
+
 Charts are our own code (`charts.js`). Ideas for them came from looking at bencho.dev, beui.dev, evilcharts.com, boardui.com and transitions.dev. No code from those sites is included.

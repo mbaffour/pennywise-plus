@@ -1463,9 +1463,7 @@ const Rank = {
     return `<svg class="dial metal-${d.rank.metal}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Level ${d.level}, ${Math.round(d.pct * 100)}% to the next">
       <circle cx="32" cy="32" r="${r}" class="dial-track"/>
       <circle cx="32" cy="32" r="${r}" class="dial-fill" stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
-      <circle cx="32" cy="32" r="21" class="dial-coin"/>
-      <circle cx="32" cy="32" r="18.5" class="dial-rim"/>
-      <text x="32" y="33" class="dial-n" text-anchor="middle" dominant-baseline="middle">${d.level}</text>
+      <image href="./art/coin-${Art.slug(d.rank.name)}.webp" x="10" y="10" width="44" height="44"/>
     </svg>`;
   },
 
@@ -1482,7 +1480,7 @@ const Rank = {
     if (!u) return '';
     const n = v => Number(v).toLocaleString('en-US');
     return `<div class="next-up">
-      ${u.kind === 'flame' ? this.flame(u.flame, 'flame-lg') : this.disc({ icon: u.icon, tier: u.tier + 1 })}
+      ${u.kind === 'flame' ? this.flame(u.flame, 'flame-lg') : this.disc({ icon: u.icon, tier: u.tier + 1, locked: true })}
       <div class="award-body"><small>Closest reward</small><b>${Utils.esc(u.name)}</b>
         <div class="award-prog"><span class="xp-bar"><i style="width:${Math.round(u.pct * 100)}%"></i></span><em>${n(u.have)} / ${n(u.need)} ${Utils.esc(u.unit)}</em></div></div>
       ${u.title ? `<span class="next-up-title">Unlocks the title <b>${Utils.esc(u.title)}</b></span>` : ''}
@@ -1491,6 +1489,7 @@ const Rank = {
 
   disc(b, big = false) {
     const metal = ['none', 'bronze', 'silver', 'gold', 'platinum'][b.tier];
+    if (b.tier && !b.locked) return Art.medal(metal, Icon(b.icon), big ? 'xl' : '');
     return `<span class="disc disc-${metal}${big ? ' disc-big' : ''}" aria-hidden="true">${Icon(b.icon)}</span>`;
   },
 
@@ -1524,7 +1523,7 @@ const Rank = {
         <button class="pc-dial" onclick="App.navigate('rewards')" aria-label="Open rewards">${this.dial(d, 60)}</button>
         <div class="pc-id">
           <div class="pc-rank">${Utils.esc(d.rank.name)}${title && title !== d.rank.name ? `<span class="pc-title">${Utils.esc(title)}</span>` : ''}</div>
-          <div class="pc-xp">${d.level >= 99 ? 'Top level' : `${Utils.esc((d.span - d.into).toLocaleString())} XP to level ${d.level + 1}`}</div>
+          <div class="pc-xp">${d.level >= 99 ? 'Top level' : `Level ${d.level}, ${(d.span - d.into).toLocaleString()} XP to go`}</div>
           <div class="xp-bar"><i style="width:${Math.round(d.pct * 100)}%"></i></div>
         </div>
         <button class="pc-streak${s.todayDone ? ' lit' : ''} flame-${d.flame.id}" onclick="App.navigate('rewards')" aria-label="${s.current} day streak">
@@ -1575,7 +1574,7 @@ const Rank = {
     const $ = id => document.getElementById(id);
     const d = this.data;
     if (item.kind === 'level') {
-      $('celebrate-art').innerHTML = this.dial({ ...d, level: item.level, pct: 1, rank: item.rank }, 120);
+      $('celebrate-art').innerHTML = Art.spinner(item.rank.name);
       $('celebrate-kicker').textContent = item.rankUp ? 'New rank' : 'Level up';
       $('celebrate-title').textContent = item.rankUp ? `${item.rank.name}` : `Level ${item.level}`;
       $('celebrate-text').textContent = item.rankUp ? `Level ${item.level}. ${item.rank.blurb}` : `${(d.span - d.into).toLocaleString()} XP to level ${d.level + 1}. Keep the habit going.`;
@@ -1591,7 +1590,7 @@ const Rank = {
       $('celebrate-title').textContent = item.flame.name;
       $('celebrate-text').textContent = item.flame.next ? `Your flame has a new colour. ${item.flame.next.name} comes at ${item.flame.next.min} days.` : 'The last stage. It stays lit as long as you do.';
     } else {
-      $('celebrate-art').innerHTML = this.dial({ ...d, pct: 1 }, 120);
+      $('celebrate-art').innerHTML = Art.spinner(item.rank.name);
       $('celebrate-kicker').textContent = 'Your rank';
       $('celebrate-title').textContent = `Level ${item.level} · ${item.rank.name}`;
       $('celebrate-text').textContent = item.count ? `With ${item.count} new award tier${item.count === 1 ? '' : 's'} from your records.` : 'Picked up from your records.';
@@ -1601,6 +1600,7 @@ const Rank = {
     $('btn-celebrate-next').textContent = left ? 'Next' : 'Nice';
     $('btn-celebrate-next').onclick = () => this._next();
     UI.openModal('celebrate');
+    Art.spin($('celebrate-art').querySelector('.art-spin'));
     $('btn-celebrate-next').focus();
     this.chime(item.kind === 'level' ? 3 : 2);
     this.buzz();
@@ -2960,7 +2960,7 @@ Views.Rewards = {
 
     body.innerHTML = `
       <section class="card rw-hero">
-        <div class="rw-dial">${Rank.dial(d, 112)}</div>
+        <div class="rw-dial">${Art.spinner(d.rank.name)}</div>
         <div class="rw-id">
           <div class="rw-kicker">Level ${d.level}</div>
           <h2 class="rw-rank">${Utils.esc(d.rank.name)}</h2>
@@ -2998,7 +2998,7 @@ Views.Rewards = {
           <div class="card-header"><div class="card-title">Rank road</div><span class="muted">${d.rank.next ? `${Utils.esc(d.rank.next.name)} at level ${d.rank.next.min}` : 'Top rank'}</span></div>
           <ol class="road">
             ${Gamify.RANKS.map((r, i) => `<li class="${i < d.rank.index ? 'passed' : i === d.rank.index ? 'here' : ''}">
-              <span class="road-dot metal-${r.metal}">${i <= d.rank.index ? Icon('check') : ''}</span>
+              ${Art.coin(r.name, i <= d.rank.index ? '' : 'faded')}
               <span class="road-name"><b>${Utils.esc(r.name)}</b><small>${Utils.esc(r.blurb)}</small></span>
               <span class="road-lv">Lv ${r.min}</span></li>`).join('')}
           </ol>
