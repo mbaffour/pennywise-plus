@@ -78,3 +78,8 @@ data and stay as they chose them.
 - The streak's flame has four stages by colour (1, 7, 30 and 100 days: `--flame-*`). It is a look, not a bonus, so no XP is tied to it.
 - Rewards names the single closest reward (`nextUp()` in `gamify.js`), so there is always one clear next step.
 - Celebrations are a plain card with a short chime and a light buzz, once per level or award tier. Sound and vibration can be turned off, and so can the whole layer.
+
+## Receipts
+
+- Nothing read from a photo is saved until the person has checked it. The receipt's total wins over the lines, and any difference is shown.
+- `gamify.js`, `icons.js`, `receipt.js`, `receipt.css` and `vendor/ocr/` are the same in PennyWise+ Finance. Change both together.

@@ -13,6 +13,8 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Rewards** — a rank that grows with the habit: XP, coin ranks from Penny to Platinum, day and week streaks with freezes, three weekly quests, 11 tiered awards and titles. XP comes from keeping records and planning, never from how much you earn or spend. Switch it off in Settings.
 - **Left to spend** — Home leads with what's left of this month's budget and a safe daily amount, beside your rank
 - **Transaction tracking** — expenses & income with categories, tags, receipts, and smart labels
+- **Receipt scanning** — take a photo and get the store, date, total and items, each sorted into a category, to check before saving. It is read on your device (English, printed receipts); the first scan loads about 7 MB, then it works offline
+- **Things you bought** — every scanned item, how often and at what price, under Analytics → Merchants
 - **Quick Entry bar** — type `"47.50 groceries"` to instantly log a transaction
 - **Monthly & weekly budgets** — per-category limits with progress bars and overspend alerts
 - **Analytics** — spending trends, category breakdowns, merchant analysis, daily heatmap

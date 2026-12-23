@@ -24,6 +24,7 @@
 
   <!-- Styles -->
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="receipt.css">
 </head>
 <body>
 
@@ -145,6 +146,7 @@
           aria-label="Quick add transaction"
           autocomplete="off"
         >
+        <button class="btn btn-secondary quick-scan" type="button" data-scan aria-label="Scan a receipt"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> <span>Scan receipt</span></button>
         <span class="quick-entry-hint">Press <kbd class="kbd">N</kbd> to open full form</span>
         <div class="quick-entry-confirm" id="quick-entry-confirm" role="status"></div>
       </div>
@@ -600,6 +602,10 @@
             <div class="chart-wrap" style="height:320px">
               <canvas id="chart-merchants"></canvas>
             </div>
+          </div>
+          <div class="card mt-4">
+            <div class="card-header"><div class="card-title">Things you bought</div></div>
+            <div id="bought-list"></div>
           </div>
         </div>
 
@@ -1146,6 +1152,8 @@
       <button class="btn-icon modal-close" data-modal="tx" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body" id="modal-tx-body">
+      <button class="btn btn-secondary" type="button" data-scan id="btn-tx-scan"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> Fill in from a receipt photo</button>
+      <div class="hidden" id="tx-items"></div>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="tx-date">Date</label>
@@ -1483,6 +1491,7 @@
 <script src="./vendor/chart.umd.js"></script>
 <script src="icons.js"></script>
 <script src="gamify.js"></script>
+<script src="receipt.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

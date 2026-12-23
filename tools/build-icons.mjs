@@ -21,6 +21,7 @@ const NAMES = [
   'gem', 'star', 'zap', 'folder-open', 'calendar-days', 'gauge', 'banknote', 'lock', 'printer',
   'hard-drive-download', 'file-spreadsheet', 'arrow-right', 'arrow-left', 'list-filter', 'bell',
   'volume-2', 'vibrate', 'rotate-ccw', 'circle-help', 'flag', 'hourglass', 'shopping-bag',
+  'camera',
 ];
 
 const src = process.argv[2];

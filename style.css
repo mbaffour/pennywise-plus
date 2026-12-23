@@ -508,6 +508,9 @@ ul, ol { list-style: none; }
   background: var(--bg-surface);
 }
 
+.quick-scan { flex: none; min-height: 42px; }
+@media (max-width: 900px) { .quick-scan { width: 44px; min-height: 44px; padding: 0; } .quick-scan span { display: none; } }
+
 .quick-entry-hint {
   font-size: var(--text-xs);
   color: var(--text-muted);

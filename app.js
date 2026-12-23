@@ -406,7 +406,7 @@ const Transactions = {
   async duplicate(id) {
     const tx = await DB.get('transactions', id);
     if (!tx) return;
-    const { id: _id, createdAt: _c, ...rest } = tx;
+    const { id: _id, createdAt: _c, receiptId: _r, ...rest } = tx;
     const today = Utils.today();
     return await DB.put('transactions', { ...rest, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
   },
@@ -429,6 +429,8 @@ const Transactions = {
       needsWants:       data.needsWants || null,
       fixedVariable:    data.fixedVariable || null,
       receiptData:      data.receiptData || null,
+      receiptId:        data.receiptId || null,     // entries that came from one receipt share it
+      items:            Receipt.cleanItems(data.items),
       createdAt:        data.createdAt || new Date().toISOString(),
     };
   },
@@ -448,6 +450,7 @@ const Transactions = {
         (t.vendor  || '').toLowerCase().includes(q) ||
         (t.notes   || '').toLowerCase().includes(q) ||
         (t.tags    || []).some(tag => tag.toLowerCase().includes(q)) ||
+        (t.items   || []).some(i => i.name.toLowerCase().includes(q)) ||
         Utils.fmt(t.amount).includes(q)
       );
     }
@@ -1520,6 +1523,37 @@ const QuickEntry = {
 // ═══ 15b. RANK — XP, levels, streaks, quests, awards ═════════════════
 // The rules live in gamify.js and are derived from the records; this is the
 // part people see: the player card, celebrations, the XP pop and Rewards.
+// ================================================================
+// SECTION: RECEIPTS
+// receipt.js reads the photo; this gives it our categories and saves the result.
+// ================================================================
+const Scan = {
+  KINDS: { groceries: 2, eating: 1, gas: 3, transport: 3, household: 7, shopping: 7, clothing: 7, electronics: 7, health: 5, personal: 12, pets: 17, school: 9, entertainment: 6, gifts: 16 },
+
+  async open() {
+    const past = (await Transactions.getAll()).map(t => ({ merchant: t.vendor, date: t.date, amount: t.amount, category: t.categoryId, receiptId: t.receiptId, items: t.items }));
+    const builtIn = new Set(CONFIG.DEFAULT_RULES.map(r => r.merchantPattern));
+    Receipt.open({
+      categories: State.categories.map(c => [c.id, c.name]), fallback: 17, kinds: this.KINDS,
+      past: () => past, today: Utils.today, money: n => Utils.fmt(n), icon: Icon,
+      // The built-in rules name shops ("Apple", "Shell"), so they must not judge products.
+      rule: (text, item) => (item && Rules._cache.some(r => builtIn.has(r.merchantPattern) && text.toLowerCase().includes(r.merchantPattern.toLowerCase())) ? null : Rules.applyToVendor(text)),
+      save: r => this.save(r),
+    });
+  },
+
+  async save({ merchant, date, entries, receiptId, photo, total }) {
+    UI.closeModal('tx');
+    // The photo is kept once, on the largest entry.
+    for (const [i, e] of entries.entries()) {
+      await Transactions.add({ date, amount: e.amount, type: 'expense', categoryId: e.category, vendor: merchant, receiptId, items: e.items, receiptData: i === 0 ? photo : null });
+    }
+    UI.toast(`${Utils.fmt(total)} saved${entries.length > 1 ? ` in ${entries.length} categories` : ''}`, 'success');
+    await Router.navigate(State.currentView);
+    await Rank.check();
+  },
+};
+
 const Rank = {
   data: null,
   _timer: null,
@@ -2384,7 +2418,14 @@ const Views = {
       document.querySelectorAll('input[name="tx-fixed-var"]').forEach(r => r.checked = r.value === (tx?.fixedVariable||''));
       document.querySelectorAll('.radio-option').forEach(el => el.classList.toggle('selected', el.querySelector('input')?.checked));
 
-      // Receipt preview
+      // Items read from a receipt
+      document.getElementById('btn-tx-scan').classList.toggle('hidden', !!tx);
+      const items = document.getElementById('tx-items');
+      items.classList.toggle('hidden', !tx?.items?.length);
+      items.innerHTML = tx?.items?.length ? `<div class="form-label">Items</div><ul class="bought">${tx.items.map(i => `<li><span>${Utils.esc(i.name)}</span><b>${Utils.fmt(i.amount)}</b></li>`).join('')}</ul>` : '';
+
+      // Receipt preview. Clear the last picked file, or it would be saved on this entry too.
+      document.getElementById('tx-receipt').value = '';
       const rp = document.getElementById('tx-receipt-preview');
       if (tx?.receiptData) { rp.src = tx.receiptData; rp.classList.remove('hidden'); }
       else { rp.src=''; rp.classList.add('hidden'); }
@@ -2622,6 +2663,11 @@ const Views = {
     },
 
     async _renderMerchants(m,y) {
+      const txs = (await Transactions.getAll()).filter(t => t.items?.length && (!m || t.yearMonth === `${y}-${String(m).padStart(2,'0')}`));
+      const bought = Receipt.purchases(txs.map(t => ({ ...t, category: t.categoryId })));
+      document.getElementById('bought-list').innerHTML = bought.length
+        ? `<ul class="bought">${bought.slice(0,50).map(p => `<li><span>${Utils.esc(p.name)}<small>${Utils.esc(State.getCat(p.category).name)} · ${p.times > 1 ? `${p.times} times, last ${Utils.fmt(p.last)}` : 'once'} on ${Utils.fmtDate(p.lastDate,'short')}</small></span><b>${Utils.fmt(p.total)}</b></li>`).join('')}</ul>`
+        : `<p class="muted">Scan a receipt and every item on it is listed here.</p>`;
       const vendors = await Analytics.getTopVendors(m,y,10);
       if (!vendors.length) return;
       Charts.hbar('chart-merchants', vendors.map(v=>v.vendor||'Unknown'), vendors.map(v=>v.amount), vendors.map((_,i)=>`hsl(${i*25},60%,55%)`));
@@ -3342,6 +3388,8 @@ const App = {
       const el = document.getElementById(id);
       if (el) el.onclick = () => Views.Transactions.openAdd();
     });
+
+    document.querySelectorAll('[data-scan]').forEach(el => { el.onclick = () => Scan.open(); });
 
     // Dashboard period toggle
     document.querySelectorAll('.period-btn[data-period]').forEach(btn => {
