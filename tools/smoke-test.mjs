@@ -82,6 +82,16 @@ check('celebrations close after the last one', !w.document.getElementById('modal
 await ev('(async () => { const n = new Date(); await Budgets.setOverall(2000, n.getMonth()+1, n.getFullYear()); })()');
 await sleep(400); await ev('Views.Dashboard.refresh()');
 check('hero shows left to spend', w.document.getElementById('hero-label').textContent === 'Left to spend', w.document.getElementById('hero-amount').textContent + ' · ' + w.document.getElementById('hero-meta').textContent);
+const doc = id => w.document.getElementById(id);
+check('hero colour matches its words', { good: 'On pace', close: 'Ahead of pace', over: 'Over plan' }[doc('hero-card').dataset.mood] === doc('hero-foot').querySelector('.hero-pill').textContent.trim(), doc('hero-card').dataset.mood);
+check('jar shows what is left', /jar-([1-9]|10)\.webp$/.test(doc('hero-jar').getAttribute('src')) && !doc('hero-jar').hidden, doc('hero-jar').getAttribute('src'));
+await ev('(async () => { const n = new Date(); await Budgets.setOverall(1, n.getMonth()+1, n.getFullYear()); await Views.Dashboard.refresh(); })()');
+const spentNow = await ev('(async () => { const n = new Date(); return (await Transactions.getSummary(n.getMonth()+1, n.getFullYear())).totalExpense; })()');
+if (spentNow > 1) check('over budget empties the jar and turns red', doc('hero-card').dataset.mood === 'over' && /jar-0\./.test(doc('hero-jar').getAttribute('src')));
+await ev('(async () => { const n = new Date(); await Budgets.setOverall(2000, n.getMonth()+1, n.getFullYear()); await Views.Dashboard.refresh(); })()');
+check('latest entries are listed', doc('home-recent').querySelectorAll('.recent-row').length === 6);
+const week = await ev('Transactions.getWeeklySummary(0)');
+check('days still to come are not no-spend days', week.noSpendDays <= week.daysSoFar && week.daysSoFar === new Date().getDay() + 1, `${week.noSpendDays} of ${week.daysSoFar}`);
 check('setup card hides once all set', true);
 
 // Goal + contribution

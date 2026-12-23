@@ -1,6 +1,6 @@
 ---
 name: PennyWise+
-description: A private money tracker that feels like a paid app. Neutral graphite, one amber accent, big plain numbers, and a rank that grows with the habit.
+description: A private money tracker that feels like a paid app. Graphite pages, a Home in colour, big plain numbers, and a rank that grows with the habit.
 version: 2.0
 colors:
   accent: "#f5a623"
@@ -37,8 +37,8 @@ These apply to every piece of UI. The working tokens are at the top of `style.cs
 ## Identity
 
 A calm, private money tracker in the class of the paid apps people budget with.
-Neutral graphite surfaces, one amber accent, big plain numbers. Nothing glows,
-bounces or throws confetti. Every element earns its place.
+Graphite pages, one amber accent for actions, big plain numbers, and a Home in
+colour. Nothing glows or throws confetti. Every element earns its place.
 
 ## Colour
 
@@ -46,7 +46,9 @@ bounces or throws confetti. Every element earns its place.
 - **Green and red** mean money in and money out, and over or under a plan. They are not decoration: totals stay white, and only a negative result turns red.
 - **Chosen** (tabs, segments, the active nav item) is white on graphite, not amber.
 - **Metals** (`--bronze`, `--silver`, `--gold`, `--platinum`) belong to rank and awards only.
-- Always use CSS variables. No gradients on surfaces, no glows, no coloured side stripes, no boxes inside boxes.
+- **Home is in colour, and every colour says something.** The hero is one flat colour for how the month is going: green on pace, amber ahead of pace, red over budget, blue for a week. The words on it always say the same thing. Each total has its own tint, and each category tile uses the category's own colour.
+- The hero redefines the text and surface variables, so anything put inside it stays readable.
+- Always use CSS variables. No gradients, no glows, no coloured side stripes.
 
 ## Type
 
@@ -57,7 +59,7 @@ bounces or throws confetti. Every element earns its place.
 ## Layout
 
 - Desktop: 240px sidebar, content up to 1120px. Phone (≤768px): top bar with rank chip, bottom tab bar, dialogs as bottom sheets.
-- Home leads with the month: **Left to spend** (or net saved when there's no budget) beside the **player card**, then the four totals.
+- Home leads with the month: **Left to spend** (or net saved when there's no budget) beside the **player card**, then the four totals, the biggest categories as tiles, and the latest entries.
 - With a budget set, Home draws the month's running spend against an even pace to it.
 - A new install shows only the welcome and setup steps. On phones the top bar names the page, so the page does not repeat it, and transaction filters fold behind one button.
 - Lists are rows with hairlines inside one card.
@@ -96,7 +98,8 @@ data and stay as they chose them.
 
 ## 3D art
 
-- 3D is for rewards only: rank coins and earned medals. Charts, buttons and icons stay flat.
+- 3D is for rank coins, earned medals and the jar on Home. Charts, buttons and icons stay flat.
+- The jar holds what is left of the month's plan, in eleven steps (`art/jar-0` to `jar-10`). It is empty only when nothing is left. With no budget it shows the share of income kept. It repeats the figure beside it, so it is hidden from screen readers.
 - Rendered in Blender by `tools/art/`. Transparent, no shadow, and readable in light and dark.
 - A spin plays once, on a new rank or level or when the coin is pressed, and lands on the still image. With reduced motion, or if the frames cannot load, only the still shows.
 - Locked ranks show a faded coin; locked awards stay a flat ring.
