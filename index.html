@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="PennyWise+ — Track smarter. Spend wiser. Personal finance tracker that keeps all your data private in your browser.">
-  <meta name="theme-color" content="#f5a623">
+  <meta name="theme-color" content="#0b0b0d">
   <title>PennyWise+ — Track smarter. Spend wiser.</title>
 
   <!-- PWA -->
@@ -19,10 +19,8 @@
     })();
   </script>
 
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap">
+  <!-- Font: Inter, bundled in vendor/ (no request leaves the device) -->
+  <link rel="preload" href="vendor/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 
   <!-- Styles -->
   <link rel="stylesheet" href="style.css">
@@ -49,24 +47,29 @@
       <div class="nav-section">
         <div class="nav-section-label">Overview</div>
         <div class="nav-item active" data-view="dashboard" role="button" tabindex="0" aria-label="Dashboard">
-          <span class="nav-icon">⬡</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-house"/></svg></span>
           <span class="nav-label">Dashboard</span>
         </div>
         <div class="nav-item" data-view="transactions" role="button" tabindex="0" aria-label="Transactions">
-          <span class="nav-icon">↕</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-arrow-left-right"/></svg></span>
           <span class="nav-label">Transactions</span>
           <span class="nav-badge hidden" id="nav-badge-tx">0</span>
+        </div>
+        <div class="nav-item" data-view="rewards" role="button" tabindex="0" aria-label="Rewards">
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-trophy"/></svg></span>
+          <span class="nav-label">Rewards</span>
+          <span class="nav-badge nav-level hidden" id="nav-badge-level">Lv 1</span>
         </div>
       </div>
 
       <div class="nav-section">
         <div class="nav-section-label">Planning</div>
         <div class="nav-item" data-view="budget" role="button" tabindex="0" aria-label="Budget">
-          <span class="nav-icon">◫</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-wallet"/></svg></span>
           <span class="nav-label">Budget</span>
         </div>
         <div class="nav-item" data-view="goals" role="button" tabindex="0" aria-label="Goals">
-          <span class="nav-icon">◎</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></span>
           <span class="nav-label">Goals</span>
         </div>
       </div>
@@ -74,11 +77,11 @@
       <div class="nav-section">
         <div class="nav-section-label">Insights</div>
         <div class="nav-item" data-view="analytics" role="button" tabindex="0" aria-label="Analytics">
-          <span class="nav-icon">∿</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-chart-line"/></svg></span>
           <span class="nav-label">Analytics</span>
         </div>
         <div class="nav-item" data-view="reports" role="button" tabindex="0" aria-label="Reports">
-          <span class="nav-icon">⊟</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg></span>
           <span class="nav-label">Reports</span>
         </div>
       </div>
@@ -86,15 +89,15 @@
       <div class="nav-section">
         <div class="nav-section-label">Tools</div>
         <div class="nav-item" data-view="rules" role="button" tabindex="0" aria-label="Auto-categorization rules">
-          <span class="nav-icon">⚙</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-wand-sparkles"/></svg></span>
           <span class="nav-label">Rules</span>
         </div>
         <div class="nav-item" data-view="import-export" role="button" tabindex="0" aria-label="Import and export data">
-          <span class="nav-icon">⇄</span>
-          <span class="nav-label">Import / Export</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-arrow-down-up"/></svg></span>
+          <span class="nav-label">Import and export</span>
         </div>
         <div class="nav-item" data-view="settings" role="button" tabindex="0" aria-label="Settings">
-          <span class="nav-icon">◈</span>
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></span>
           <span class="nav-label">Settings</span>
         </div>
       </div>
@@ -103,22 +106,26 @@
     <div class="sidebar-footer">
       <div class="sidebar-footer-actions">
         <button class="btn-backup" id="btn-quick-backup" title="Download backup file">
-          <span>↓</span> Backup
+          <svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Backup
         </button>
       </div>
-      <button class="btn-icon" id="btn-theme-toggle" title="Toggle light/dark mode" aria-label="Toggle theme">🌙</button>
-      <button class="btn-icon" id="btn-shortcuts" title="Keyboard shortcuts (?)" aria-label="Show keyboard shortcuts">?</button>
+      <button class="btn-icon" id="btn-theme-toggle" title="Toggle light/dark mode" aria-label="Toggle theme"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button class="btn-icon" id="btn-shortcuts" title="Keyboard shortcuts (?)" aria-label="Show keyboard shortcuts"><svg class="i" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
     </div>
   </aside>
 
   <!-- ── MOBILE TOPBAR ──────────────────────────────────────── -->
   <header class="topbar" id="topbar" aria-label="Mobile navigation">
-    <button class="btn-icon" id="btn-drawer-toggle" aria-label="Open menu">☰</button>
+    <button class="btn-icon" id="btn-drawer-toggle" aria-label="Open menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
     <div class="topbar-logo">
       <img src="logo.png" alt="PennyWise+">
       <span class="topbar-title" id="topbar-title">Dashboard</span>
     </div>
-    <button class="btn-icon" id="btn-mobile-add" aria-label="Add transaction">+</button>
+    <button class="btn-icon" id="btn-mobile-add" aria-label="Add transaction"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <button class="rank-chip hidden" id="topbar-rank-chip" onclick="App.navigate('rewards')" aria-label="Your rank and streak">
+      <span class="rank-chip-streak"><svg class="i" aria-hidden="true"><use href="#i-flame"/></svg><b id="topbar-streak">0</b></span>
+      <span class="rank-chip-level" id="topbar-level">Lv 1</span>
+    </button>
   </header>
 
   <!-- ── DRAWER BACKDROP ────────────────────────────────────── -->
@@ -151,19 +158,22 @@
 
         <!-- First-run onboarding (shown when empty) -->
         <div class="onboarding-card hidden" id="onboarding-card">
-          <h2>Welcome to PennyWise+ 👋</h2>
-          <p>Your personal finance tracker keeps all data private in your browser. Start by adding your first transaction, or import a CSV from your bank.</p>
-          <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-            <button class="btn btn-primary" id="btn-onboard-add">+ Add Transaction</button>
-            <button class="btn btn-secondary" id="btn-onboard-import" onclick="App.navigate('import-export')">Import CSV</button>
+          <div class="onboarding-mark"><svg class="i i-xl" aria-hidden="true"><use href="#i-coins"/></svg></div>
+          <h2>Welcome to PennyWise+</h2>
+          <p>Record what comes in and goes out, set a plan, and watch your rank grow as the habit does. Everything stays private in this browser.</p>
+          <div class="onboarding-actions">
+            <button class="btn btn-primary btn-lg" id="btn-onboard-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add your first entry</button>
+            <button class="btn btn-secondary btn-lg" id="btn-onboard-import" onclick="App.navigate('import-export')"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg> Import a bank CSV</button>
           </div>
         </div>
 
         <!-- Restore from backup (shown when empty) -->
         <div class="restore-zone hidden" id="restore-zone">
-          <div style="font-size:2em;margin-bottom:8px">📂</div>
-          <div style="font-weight:600;margin-bottom:4px">Have a backup?</div>
-          <div style="font-size:0.8em;color:var(--text-muted)">Drop a <code>.json</code> backup file here or click to restore</div>
+          <svg class="i i-lg" aria-hidden="true"><use href="#i-folder-open"/></svg>
+          <div>
+            <div style="font-weight:600">Have a backup?</div>
+            <div style="font-size:var(--text-sm);color:var(--text-secondary)">Drop a <code>.json</code> backup file here, or click to restore</div>
+          </div>
           <input type="file" id="restore-input" accept=".json" style="display:none">
         </div>
 
@@ -171,77 +181,84 @@
         <div class="view-header">
           <div>
             <div class="view-title" id="dash-period-label">May 2026</div>
-            <div class="view-subtitle">Financial overview</div>
+            <div class="view-subtitle" id="dash-greeting">Overview</div>
           </div>
           <div class="view-actions">
-            <div class="period-toggle">
+            <div class="period-toggle" role="group" aria-label="Period">
               <button class="period-btn active" data-period="month">Month</button>
               <button class="period-btn" data-period="week">Week</button>
             </div>
-            <button class="btn-icon" id="btn-dash-prev" aria-label="Previous period">‹</button>
-            <button class="btn-icon" id="btn-dash-next" aria-label="Next period">›</button>
-            <button class="btn btn-primary" id="btn-dash-add">+ Add</button>
+            <button class="btn-icon" id="btn-dash-prev" aria-label="Previous period"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+            <button class="btn-icon" id="btn-dash-next" aria-label="Next period"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            <button class="btn btn-primary" id="btn-dash-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add</button>
           </div>
         </div>
 
         <!-- Data Freshness Warning -->
-        <div class="hidden" id="freshness-warning" style="
-          background:var(--warning-dim);border:1px solid var(--warning);
-          border-radius:var(--radius-md);padding:10px 16px;
-          font-size:var(--text-sm);color:var(--warning);
-          margin-bottom:20px;display:flex;align-items:center;gap:8px">
-          <span>⚠</span>
-          <span id="freshness-text">No transactions added recently — keep your records current.</span>
+        <div class="notice notice-warning hidden" id="freshness-warning">
+          <svg class="i" aria-hidden="true"><use href="#i-triangle-alert"/></svg>
+          <span id="freshness-text">No transactions added recently. Keep your records current.</span>
+        </div>
+
+        <!-- Hero: this period at a glance + your rank -->
+        <div class="hero-grid" id="hero-grid">
+          <section class="card hero-card" aria-labelledby="hero-label">
+            <div class="hero-label" id="hero-label">Left to spend</div>
+            <div class="hero-amount" id="hero-amount">$0.00</div>
+            <div class="hero-meta" id="hero-meta">Set a monthly budget to see what's left.</div>
+            <div class="hero-bar" aria-hidden="true"><div class="hero-bar-fill" id="hero-bar-fill" style="width:0%"></div></div>
+            <div class="hero-foot" id="hero-foot"></div>
+          </section>
+          <section class="card player-card hidden" id="player-card" aria-label="Your rank"></section>
         </div>
 
         <!-- Stat Cards -->
         <div class="stat-grid" id="stat-grid">
           <div class="stat-card income">
-            <div class="stat-label">Income</div>
+            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-trending-up"/></svg> Income</div>
             <div class="stat-value income" id="stat-income">$0.00</div>
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-income-trend">—</span></div>
           </div>
           <div class="stat-card expense">
-            <div class="stat-label">Expenses</div>
+            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-trending-down"/></svg> Spent</div>
             <div class="stat-value expense" id="stat-expense">$0.00</div>
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-expense-trend">—</span></div>
           </div>
           <div class="stat-card savings">
-            <div class="stat-label">Net Savings</div>
+            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg> Net saved</div>
             <div class="stat-value savings" id="stat-savings">$0.00</div>
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-savings-rate">—% saved</span></div>
           </div>
           <div class="stat-card health">
-            <div class="stat-label">Health Score</div>
+            <div class="stat-label"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg> Health score</div>
             <div class="stat-value accent" id="stat-health">—</div>
-            <div class="stat-meta" id="stat-health-label" style="font-size:var(--text-xs);color:var(--text-muted)">No data yet</div>
+            <div class="stat-meta" id="stat-health-label">No data yet</div>
           </div>
         </div>
 
-        <section class="card milestones-card" aria-labelledby="milestone-title">
-          <div class="milestone-head"><div><p class="milestone-eyebrow">YOUR MONEY ROUTINE</p><h2 id="milestone-title">Planning milestones</h2></div><span id="milestone-count" class="milestone-count" aria-live="polite">0 / 3</span></div>
-          <p class="milestone-caption">Small steps toward clarity, not a score of your financial worth. No streaks to lose.</p>
-          <progress id="milestone-progress" value="0" max="3" aria-label="Planning milestones completed"></progress>
+        <section class="card milestones-card" id="milestones-card" aria-labelledby="milestone-title">
+          <div class="milestone-head"><div><h2 id="milestone-title">Get set up</h2><p class="milestone-caption">Three steps to a plan you can trust. Each one earns XP.</p></div><span id="milestone-count" class="milestone-count" aria-live="polite">0 / 3</span></div>
+          <progress id="milestone-progress" value="0" max="3" aria-label="Setup steps completed"></progress>
           <div class="milestone-list">
-            <button type="button" class="milestone-row" data-milestone="records" onclick="App.navigate('transactions')"><span class="milestone-check" aria-hidden="true">○</span><span><strong>Record activity</strong><small>At least one entry this month</small></span><span aria-hidden="true">›</span></button>
-            <button type="button" class="milestone-row" data-milestone="budget" onclick="App.navigate('budget')"><span class="milestone-check" aria-hidden="true">○</span><span><strong>Make a plan</strong><small>Set a monthly budget</small></span><span aria-hidden="true">›</span></button>
-            <button type="button" class="milestone-row" data-milestone="goals" onclick="App.navigate('goals')"><span class="milestone-check" aria-hidden="true">○</span><span><strong>Choose a goal</strong><small>Set any positive savings target</small></span><span aria-hidden="true">›</span></button>
+            <button type="button" class="milestone-row" data-milestone="records" onclick="App.navigate('transactions')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Record activity</strong><small>At least one entry this month</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            <button type="button" class="milestone-row" data-milestone="budget" onclick="App.navigate('budget')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Make a plan</strong><small>Set a monthly budget</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            <button type="button" class="milestone-row" data-milestone="goals" onclick="App.navigate('goals')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Choose a goal</strong><small>Set any savings target</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
           </div>
         </section>
 
         <!-- Income vs Spending Bar -->
-        <div class="card" style="margin-bottom:var(--sp-5)">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <div style="font-size:var(--text-xs);font-family:var(--font-mono);font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-muted)">Income vs Spending</div>
-            <div style="font-size:var(--text-xs);color:var(--text-muted);font-family:var(--font-mono)" id="split-bar-label">—</div>
+        <div class="card split-card">
+          <div class="split-head">
+            <div class="card-title">Income and spending</div>
+            <div class="split-label" id="split-bar-label">—</div>
           </div>
           <div class="split-bar" id="split-bar">
             <div class="split-bar-income" id="split-income" style="width:0%"></div>
             <div class="split-bar-expense" id="split-expense" style="width:0%"></div>
           </div>
-          <div style="display:flex;justify-content:space-between;margin-top:6px">
-            <span style="font-size:var(--text-xs);color:var(--income);font-family:var(--font-mono)">● Income</span>
-            <span style="font-size:var(--text-xs);color:var(--expense);font-family:var(--font-mono)">● Expenses</span>
+          <div class="split-legend">
+            <span><i class="dot" style="background:var(--income)"></i>Income</span>
+            <span><i class="dot" style="background:var(--expense)"></i>Spending</span>
           </div>
         </div>
 
@@ -252,8 +269,8 @@
             <!-- Monthly Trend Chart -->
             <div class="card">
               <div class="card-header">
-                <div class="card-title">6-Month Trend</div>
-                <div style="font-size:var(--text-xs);color:var(--text-muted)">Income vs Expenses</div>
+                <div class="card-title">Six-month trend</div>
+                <div style="font-size:var(--text-xs);color:var(--text-muted)">Income and expenses</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-trend"></canvas>
@@ -263,7 +280,7 @@
             <!-- Month Comparison Table -->
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Month Comparison</div>
+                <div class="card-title">Month by month</div>
               </div>
               <div id="comparison-table-wrap">
                 <div class="empty-state" style="padding:24px">
@@ -275,8 +292,8 @@
             <!-- Weekly Summary (shown when week mode active) -->
             <div class="card hidden" id="weekly-summary-card">
               <div class="card-header">
-                <div class="card-title">Weekly Summary</div>
-                <button class="btn btn-ghost btn-sm" id="btn-weekly-digest">📋 Copy Digest</button>
+                <div class="card-title">This week</div>
+                <button class="btn btn-ghost btn-sm" id="btn-weekly-digest"><svg class="i" aria-hidden="true"><use href="#i-clipboard-copy"/></svg> Copy summary</button>
               </div>
               <div class="weekly-summary" id="weekly-summary-body"></div>
             </div>
@@ -288,7 +305,7 @@
             <!-- Category Donut -->
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Spending by Category</div>
+                <div class="card-title">Spending by category</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-donut"></canvas>
@@ -299,7 +316,7 @@
             <!-- 50/30/20 Rule -->
             <div class="card">
               <div class="card-header">
-                <div class="card-title">50 / 30 / 20 Rule</div>
+                <div class="card-title">50 / 30 / 20 split</div>
                 <span style="font-size:10px;color:var(--text-muted);font-family:var(--font-mono)">needs / wants / savings</span>
               </div>
               <div class="rule-bar">
@@ -329,8 +346,8 @@
             <!-- Budget Quick-Look -->
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Budget Quick-Look</div>
-                <button class="btn btn-ghost btn-sm" onclick="App.navigate('budget')">See all →</button>
+                <div class="card-title">Budgets</div>
+                <button class="btn btn-ghost btn-sm" onclick="App.navigate('budget')">See all <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
               </div>
               <div id="budget-quicklook">
                 <div class="empty-state" style="padding:20px">
@@ -355,15 +372,15 @@
             <div class="view-subtitle" id="tx-count-label">0 transactions</div>
           </div>
           <div class="view-actions">
-            <button class="btn btn-secondary btn-sm" id="btn-tx-export-csv">↓ CSV</button>
-            <button class="btn btn-primary" id="btn-tx-add">+ Add</button>
+            <button class="btn btn-secondary btn-sm" id="btn-tx-export-csv"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> CSV</button>
+            <button class="btn btn-primary" id="btn-tx-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add</button>
           </div>
         </div>
 
         <!-- Filters -->
         <div class="filter-bar">
           <div class="filter-search">
-            <span class="filter-search-icon">⌕</span>
+            <span class="filter-search-icon"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></span>
             <input type="text" id="tx-search" placeholder="Search vendor, notes, tags…" aria-label="Search transactions">
           </div>
           <select class="filter-select" id="tx-filter-month" aria-label="Filter by month">
@@ -409,8 +426,8 @@
           <div class="pagination" id="tx-pagination">
             <span class="pagination-info" id="tx-pagination-info"></span>
             <div class="pagination-controls">
-              <button class="btn btn-ghost btn-sm" id="btn-tx-prev">‹ Prev</button>
-              <button class="btn btn-ghost btn-sm" id="btn-tx-next">Next ›</button>
+              <button class="btn btn-ghost btn-sm" id="btn-tx-prev"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg> Previous</button>
+              <button class="btn btn-ghost btn-sm" id="btn-tx-next">Next <svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
             </div>
           </div>
         </div>
@@ -418,10 +435,10 @@
         <!-- Mobile Cards -->
         <div class="tx-card-list" id="tx-card-list"></div>
         <div class="empty-state hidden" id="tx-empty">
-          <div class="empty-state-icon">↕</div>
+          <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-receipt"/></svg></div>
           <div class="empty-state-title">No transactions yet</div>
           <div class="empty-state-text">Add your first transaction using the button above or the Quick Entry bar at the top.</div>
-          <button class="btn btn-primary" id="btn-tx-empty-add">+ Add Transaction</button>
+          <button class="btn btn-primary" id="btn-tx-empty-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add transaction</button>
         </div>
       </div>
     </section>
@@ -437,10 +454,10 @@
             <div class="view-subtitle" id="budget-period-label">May 2026</div>
           </div>
           <div class="view-actions">
-            <button class="btn-icon" id="btn-budget-prev" aria-label="Previous month">‹</button>
-            <button class="btn-icon" id="btn-budget-next" aria-label="Next month">›</button>
+            <button class="btn-icon" id="btn-budget-prev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+            <button class="btn-icon" id="btn-budget-next" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
             <button class="btn btn-secondary btn-sm" id="btn-budget-copy">Copy last month</button>
-            <button class="btn btn-primary" id="btn-budget-overall">Set Overall</button>
+            <button class="btn btn-primary" id="btn-budget-overall">Set overall budget</button>
           </div>
         </div>
 
@@ -475,14 +492,14 @@
         <!-- Category Budgets -->
         <div class="card-header" style="margin-bottom:16px">
           <span class="label-caps">Category Budgets</span>
-          <button class="btn btn-secondary btn-sm" id="btn-add-budget">+ Set Category Budget</button>
+          <button class="btn btn-secondary btn-sm" id="btn-add-budget"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Category budget</button>
         </div>
         <div class="budget-list" id="budget-list">
           <div class="empty-state">
-            <div class="empty-state-icon">◫</div>
+            <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-wallet"/></svg></div>
             <div class="empty-state-title">No budgets set</div>
             <div class="empty-state-text">Set budgets for categories to track your spending limits and get alerts when you're running over.</div>
-            <button class="btn btn-primary" id="btn-budget-empty-add">+ Set Category Budget</button>
+            <button class="btn btn-primary" id="btn-budget-empty-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Category budget</button>
           </div>
         </div>
       </div>
@@ -519,20 +536,20 @@
           <div class="analytics-grid">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Spending by Category</div>
+                <div class="card-title">Spending by category</div>
               </div>
               <div class="chart-wrap" style="height:240px">
                 <canvas id="chart-cat-donut"></canvas>
               </div>
             </div>
             <div class="card">
-              <div class="card-title" style="margin-bottom:16px">Category Breakdown</div>
+              <div class="card-title" style="margin-bottom:16px">Category breakdown</div>
               <div id="spending-cat-table"></div>
             </div>
           </div>
           <div class="card mt-4">
             <div class="card-header">
-              <div class="card-title">Category Trend</div>
+              <div class="card-title">Category trend</div>
               <select class="filter-select" id="cat-trend-select" style="width:180px" aria-label="Select category for trend"></select>
             </div>
             <div class="chart-wrap" style="height:200px">
@@ -545,7 +562,7 @@
         <div class="tab-content" id="tab-trends">
           <div class="card mb-4">
             <div class="card-header">
-              <div class="card-title">Income vs Expenses</div>
+              <div class="card-title">Income and expenses</div>
               <span style="font-size:var(--text-xs);color:var(--text-muted)">Last 6 months</span>
             </div>
             <div class="chart-wrap" style="height:260px">
@@ -555,7 +572,7 @@
           <div class="analytics-grid">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Monthly Net Savings</div>
+                <div class="card-title">Net saved by month</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-net-savings"></canvas>
@@ -563,7 +580,7 @@
             </div>
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Savings Rate Trend</div>
+                <div class="card-title">Savings rate</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-savings-rate"></canvas>
@@ -576,7 +593,7 @@
         <div class="tab-content" id="tab-merchants">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Top 10 Merchants</div>
+              <div class="card-title">Top merchants</div>
             </div>
             <div class="chart-wrap" style="height:320px">
               <canvas id="chart-merchants"></canvas>
@@ -589,7 +606,7 @@
           <div class="analytics-grid">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Needs vs Wants</div>
+                <div class="card-title">Needs and wants</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-needs-wants"></canvas>
@@ -597,7 +614,7 @@
             </div>
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Fixed vs Variable</div>
+                <div class="card-title">Fixed and variable</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-fixed-variable"></canvas>
@@ -605,7 +622,7 @@
             </div>
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Payment Methods</div>
+                <div class="card-title">Payment methods</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-payment-methods"></canvas>
@@ -613,7 +630,7 @@
             </div>
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Recurring vs One-time</div>
+                <div class="card-title">Recurring and one-time</div>
               </div>
               <div class="chart-wrap" style="height:200px">
                 <canvas id="chart-recurring"></canvas>
@@ -626,7 +643,7 @@
         <div class="tab-content" id="tab-calendar">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Daily Spending Heatmap</div>
+              <div class="card-title">Daily spending</div>
               <select class="filter-select" id="heatmap-month-select" style="width:160px" aria-label="Heatmap month"></select>
             </div>
             <canvas class="heatmap-canvas" id="chart-heatmap" style="width:100%;display:block"></canvas>
@@ -657,16 +674,16 @@
             <div class="view-subtitle">Track your savings targets</div>
           </div>
           <div class="view-actions">
-            <button class="btn btn-primary" id="btn-add-goal">+ New Goal</button>
+            <button class="btn btn-primary" id="btn-add-goal"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> New goal</button>
           </div>
         </div>
 
         <div class="goals-grid" id="goals-grid">
           <div class="empty-state" style="grid-column:1/-1">
-            <div class="empty-state-icon">◎</div>
+            <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></div>
             <div class="empty-state-title">No goals set</div>
             <div class="empty-state-text">Create savings goals — for an emergency fund, vacation, or any target — and track your progress month by month.</div>
-            <button class="btn btn-primary" id="btn-goals-empty-add">+ Create First Goal</button>
+            <button class="btn btn-primary" id="btn-goals-empty-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Create your first goal</button>
           </div>
         </div>
       </div>
@@ -679,12 +696,12 @@
       <div class="view-body">
         <div class="view-header">
           <div>
-            <div class="view-title">Auto-Categorization Rules</div>
+            <div class="view-title">Rules</div>
             <div class="view-subtitle">Match merchants to categories automatically</div>
           </div>
           <div class="view-actions">
-            <button class="btn btn-secondary btn-sm" id="btn-test-rules">Test All Rules</button>
-            <button class="btn btn-primary" id="btn-add-rule">+ Add Rule</button>
+            <button class="btn btn-secondary btn-sm" id="btn-test-rules">Test all rules</button>
+            <button class="btn btn-primary" id="btn-add-rule"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add rule</button>
           </div>
         </div>
 
@@ -697,7 +714,7 @@
 
         <div class="rules-table-wrap" id="rules-list">
           <div class="empty-state" style="padding:40px">
-            <div class="empty-state-icon">⚙</div>
+            <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-wand-sparkles"/></svg></div>
             <div class="empty-state-title">No rules yet</div>
             <div class="empty-state-text">Add rules to automatically categorize transactions as you add them.</div>
           </div>
@@ -718,7 +735,7 @@
       <div class="view-body">
         <div class="view-header">
           <div>
-            <div class="view-title">Import / Export</div>
+            <div class="view-title">Import and export</div>
             <div class="view-subtitle">Bring in bank data or back up your records</div>
           </div>
         </div>
@@ -755,7 +772,7 @@
             <!-- Step 1: Upload -->
             <div id="wizard-step-1" class="wizard-pane">
               <div class="drop-zone" id="csv-drop-zone">
-                <div class="drop-zone-icon">📂</div>
+                <div class="drop-zone-icon"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg></div>
                 <div class="drop-zone-label">Drop CSV file here</div>
                 <div class="drop-zone-hint">or click to browse</div>
                 <input type="file" id="csv-file-input" accept=".csv,.txt" style="display:none">
@@ -769,14 +786,14 @@
             <div id="wizard-step-2" class="wizard-pane hidden">
               <div class="card" style="margin-bottom:12px">
                 <div class="card-header">
-                  <div class="card-title">Column Mapping</div>
+                  <div class="card-title">Match columns</div>
                   <div style="font-size:var(--text-xs);color:var(--text-muted)" id="csv-filename-label"></div>
                 </div>
                 <div id="column-mapping-body"></div>
               </div>
               <div style="display:flex;gap:8px;margin-top:12px">
-                <button class="btn btn-secondary btn-sm" id="btn-csv-back-1">← Back</button>
-                <button class="btn btn-primary btn-sm" id="btn-csv-next-2">Preview →</button>
+                <button class="btn btn-secondary btn-sm" id="btn-csv-back-1"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg> Back</button>
+                <button class="btn btn-primary btn-sm" id="btn-csv-next-2">Preview <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
               </div>
             </div>
 
@@ -803,15 +820,15 @@
                 </label>
               </div>
               <div style="display:flex;gap:8px;margin-top:12px">
-                <button class="btn btn-secondary btn-sm" id="btn-csv-back-2">← Back</button>
-                <button class="btn btn-primary btn-sm" id="btn-csv-import">Import →</button>
+                <button class="btn btn-secondary btn-sm" id="btn-csv-back-2"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg> Back</button>
+                <button class="btn btn-primary btn-sm" id="btn-csv-import">Import <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
               </div>
             </div>
 
             <!-- Step 4: Result -->
             <div id="wizard-step-4" class="wizard-pane hidden">
               <div class="card" style="text-align:center;padding:32px">
-                <div style="font-size:2.5em;margin-bottom:12px" id="csv-result-icon">✓</div>
+                <div style="font-size:2.5em;margin-bottom:12px" id="csv-result-icon"><svg class="i i-xl" aria-hidden="true"><use href="#i-circle-check"/></svg></div>
                 <div style="font-size:var(--text-lg);font-weight:600;margin-bottom:8px" id="csv-result-title">Import complete</div>
                 <div style="font-size:var(--text-sm);color:var(--text-muted)" id="csv-result-body"></div>
                 <button class="btn btn-primary btn-sm" style="margin-top:16px" id="btn-csv-done">Done</button>
@@ -824,28 +841,28 @@
             <div class="label-caps" style="margin-bottom:16px">Export & Backup</div>
             <div class="export-options">
               <div class="export-option" id="export-json">
-                <div class="export-option-icon">💾</div>
+                <div class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-hard-drive-download"/></svg></div>
                 <div class="export-option-body">
                   <div class="export-option-title">Export JSON Backup</div>
                   <div class="export-option-desc">Full backup including all transactions, budgets, goals, and settings</div>
                 </div>
-                <span>→</span>
+                <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
               </div>
               <div class="export-option" id="export-csv">
-                <div class="export-option-icon">📊</div>
+                <div class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-file-spreadsheet"/></svg></div>
                 <div class="export-option-body">
                   <div class="export-option-title">Export Transactions CSV</div>
                   <div class="export-option-desc">All transactions in spreadsheet-friendly format</div>
                 </div>
-                <span>→</span>
+                <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
               </div>
               <div class="export-option" id="restore-json">
-                <div class="export-option-icon">📂</div>
+                <div class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg></div>
                 <div class="export-option-body">
                   <div class="export-option-title">Restore from Backup</div>
                   <div class="export-option-desc">Import a previously exported JSON backup file</div>
                 </div>
-                <span>→</span>
+                <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
                 <input type="file" id="restore-file-input" accept=".json" style="display:none">
               </div>
             </div>
@@ -855,14 +872,14 @@
               <div class="card-header"><div class="card-title">Storage</div></div>
               <div style="font-size:var(--text-sm);color:var(--text-secondary)" id="storage-info">Checking…</div>
               <div style="font-size:var(--text-xs);color:var(--text-muted);margin-top:8px">
-                ⚠ Data is stored in your browser only. Clearing browser data will erase everything. Export backups regularly.
+                Data is stored in your browser only. Clearing browser data will erase everything. Export backups regularly.
               </div>
             </div>
 
             <!-- Privacy Note -->
             <div class="card" style="margin-top:16px;border-color:var(--income)">
               <div class="card-header">
-                <div class="card-title" style="color:var(--income)">🔒 Privacy</div>
+                <div class="card-title" style="color:var(--income)"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg> Privacy</div>
               </div>
               <div style="font-size:var(--text-sm);color:var(--text-secondary);line-height:1.6">
                 PennyWise+ stores all data exclusively in your browser's IndexedDB. No data is ever sent to any server. No account required. Your financial data never leaves your device.
@@ -871,8 +888,8 @@
 
             <!-- Danger Zone -->
             <div class="danger-zone" style="margin-top:16px">
-              <div class="danger-zone-title">⚠ Danger Zone</div>
-              <button class="btn btn-danger btn-sm" id="btn-clear-all">Clear All Data</button>
+              <div class="danger-zone-title"><svg class="i" aria-hidden="true"><use href="#i-triangle-alert"/></svg> Danger zone</div>
+              <button class="btn btn-danger btn-sm" id="btn-clear-all">Clear all data</button>
             </div>
           </div>
         </div>
@@ -890,7 +907,7 @@
             <div class="view-subtitle">Generate printable financial summaries</div>
           </div>
           <div class="view-actions">
-            <button class="btn btn-primary" id="btn-print-report">🖨 Print / Save PDF</button>
+            <button class="btn btn-primary" id="btn-print-report"><svg class="i" aria-hidden="true"><use href="#i-printer"/></svg> Print or save PDF</button>
           </div>
         </div>
 
@@ -924,7 +941,7 @@
         <!-- Report Preview -->
         <div class="report-preview" id="report-preview">
           <div class="empty-state">
-            <div class="empty-state-icon">⊟</div>
+            <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg></div>
             <div class="empty-state-title">Select a period and generate</div>
             <div class="empty-state-text">Choose a report type above and click Generate to create a printable report.</div>
           </div>
@@ -935,6 +952,27 @@
     <!-- ============================================================
          VIEW: SETTINGS
          ============================================================ -->
+    <!-- ============================================================
+         VIEW: REWARDS
+         ============================================================ -->
+    <section class="view" id="view-rewards" aria-label="Rewards">
+      <div class="view-body">
+        <div class="view-header">
+          <div>
+            <div class="view-title">Rewards</div>
+            <div class="view-subtitle">Your rank grows with the habit, not the balance</div>
+          </div>
+        </div>
+        <div id="rewards-off" class="card empty-state hidden">
+          <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-trophy"/></svg></div>
+          <div class="empty-state-title">Rewards are off</div>
+          <div class="empty-state-text">Turn them on to earn XP, keep streaks and take on weekly quests.</div>
+          <button class="btn btn-primary" onclick="Rank.setEnabled(true)">Turn on rewards</button>
+        </div>
+        <div id="rewards-body"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-settings" aria-label="Settings">
       <div class="view-body">
         <div class="view-header">
@@ -959,7 +997,7 @@
             </div>
             <div class="settings-row">
               <div>
-                <div class="settings-row-label">Accent Color</div>
+                <div class="settings-row-label">Accent colour</div>
                 <div class="settings-row-desc">Primary action color</div>
               </div>
               <div class="accent-presets" id="accent-presets">
@@ -992,7 +1030,7 @@
             </div>
             <div class="settings-row">
               <div>
-                <div class="settings-row-label">Savings Goal Rate</div>
+                <div class="settings-row-label">Savings target</div>
                 <div class="settings-row-desc">Target % of income to save (for health score)</div>
               </div>
               <div style="display:flex;align-items:center;gap:6px">
@@ -1002,7 +1040,7 @@
             </div>
             <div class="settings-row">
               <div>
-                <div class="settings-row-label">Budget Warning At</div>
+                <div class="settings-row-label">Budget warning at</div>
                 <div class="settings-row-desc">Warn when budget is X% used</div>
               </div>
               <div style="display:flex;align-items:center;gap:6px">
@@ -1011,7 +1049,43 @@
               </div>
             </div>
             <div class="settings-row" style="justify-content:flex-end">
-              <button class="btn btn-primary btn-sm" id="btn-save-preferences">Save Preferences</button>
+              <button class="btn btn-primary btn-sm" id="btn-save-preferences">Save preferences</button>
+            </div>
+          </div>
+
+          <!-- Rewards -->
+          <div class="settings-section">
+            <div class="settings-section-header">Rewards</div>
+            <div class="settings-row">
+              <div>
+                <div class="settings-row-label">Rank, streaks and quests</div>
+                <div class="settings-row-desc">XP for keeping records and planning. Never for how much you earn or spend.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="settings-gamify-enabled"><span class="switch-track" aria-hidden="true"></span><span class="sr-only">Rewards on</span></label>
+            </div>
+            <div class="settings-row">
+              <div>
+                <div class="settings-row-label">Weekly check-in goal</div>
+                <div class="settings-row-desc">Days a week with any bookkeeping. Meeting it builds your weekly streak.</div>
+              </div>
+              <select class="filter-select" id="settings-gamify-goal" style="width:120px">
+                <option value="1">1 day</option><option value="2">2 days</option><option value="3">3 days</option>
+                <option value="4">4 days</option><option value="5">5 days</option><option value="6">6 days</option><option value="7">7 days</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <div>
+                <div class="settings-row-label">Sound</div>
+                <div class="settings-row-desc">A short chime when you level up or earn an award</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="settings-gamify-sound"><span class="switch-track" aria-hidden="true"></span><span class="sr-only">Sound on</span></label>
+            </div>
+            <div class="settings-row">
+              <div>
+                <div class="settings-row-label">Vibration</div>
+                <div class="settings-row-desc">A light buzz with each celebration, on phones that support it</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="settings-gamify-haptics"><span class="switch-track" aria-hidden="true"></span><span class="sr-only">Vibration on</span></label>
             </div>
           </div>
 
@@ -1019,7 +1093,7 @@
           <div class="settings-section">
             <div class="settings-section-header" style="display:flex;justify-content:space-between;align-items:center">
               <span>Categories</span>
-              <button class="btn btn-secondary btn-sm" id="btn-settings-add-category" style="margin-right:0">+ Add</button>
+              <button class="btn btn-secondary btn-sm" id="btn-settings-add-category" style="margin-right:0"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add</button>
             </div>
             <div class="category-list" id="settings-category-list"></div>
           </div>
@@ -1030,7 +1104,7 @@
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">PennyWise+</div>
-                <div class="settings-row-desc">Version 1.0.0 · All data stays in your browser · <a href="#" onclick="App.navigate('import-export')">Export a backup</a></div>
+                <div class="settings-row-desc">Version 2.0 · All data stays in your browser · <a href="#" onclick="App.navigate('import-export')">Export a backup</a></div>
               </div>
             </div>
             <div class="settings-row">
@@ -1048,11 +1122,11 @@
 
 <!-- Mobile tab bar: same routes as desktop, no duplicate data or state -->
 <nav class="mobile-tabs" aria-label="Quick navigation">
-  <button class="mobile-tab" data-view="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-7v-7h-4v7H3z"/></svg>Home</button>
-  <button class="mobile-tab" data-view="transactions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Activity</button>
-  <button class="mobile-tab mobile-add" id="btn-tab-add" aria-label="Add transaction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
-  <button class="mobile-tab" data-view="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/></svg>Budget</button>
-  <button class="mobile-tab" data-view="goals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l8-8"/></svg>Goals</button>
+  <button class="mobile-tab" data-view="dashboard"><svg class="i" aria-hidden="true"><use href="#i-house"/></svg>Home</button>
+  <button class="mobile-tab" data-view="transactions"><svg class="i" aria-hidden="true"><use href="#i-arrow-left-right"/></svg>Activity</button>
+  <button class="mobile-tab mobile-add" id="btn-tab-add" aria-label="Add transaction"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
+  <button class="mobile-tab" data-view="budget"><svg class="i" aria-hidden="true"><use href="#i-wallet"/></svg>Budget</button>
+  <button class="mobile-tab" data-view="goals"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Goals</button>
 </nav>
 
 <!-- FAB (mobile quick add) -->
@@ -1066,8 +1140,8 @@
 <div class="modal-backdrop" id="modal-tx-backdrop" aria-hidden="true">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-tx-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-tx-title">Add Transaction</span>
-      <button class="btn-icon modal-close" data-modal="tx">✕</button>
+      <span class="modal-title" id="modal-tx-title">Add transaction</span>
+      <button class="btn-icon modal-close" data-modal="tx" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body" id="modal-tx-body">
       <div class="form-row">
@@ -1103,13 +1177,13 @@
       </div>
 
       <div class="form-group autocomplete-wrap">
-        <label class="form-label" for="tx-vendor">Vendor / Merchant</label>
+        <label class="form-label" for="tx-vendor">Merchant</label>
         <input type="text" class="form-input" id="tx-vendor" placeholder="e.g. Whole Foods" autocomplete="off">
         <div class="autocomplete-list" id="vendor-autocomplete"></div>
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="tx-payment">Payment Method</label>
+        <label class="form-label" for="tx-payment">Payment method</label>
         <select class="form-select" id="tx-payment">
           <option value="card">Card (default)</option>
           <option value="debit">Debit</option>
@@ -1122,7 +1196,7 @@
 
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Needs / Wants</label>
+          <label class="form-label">Need or want</label>
           <div class="radio-group">
             <label class="radio-option"><input type="radio" name="tx-needs-wants" value=""> <span>—</span></label>
             <label class="radio-option"><input type="radio" name="tx-needs-wants" value="needs"> <span>Needs</span></label>
@@ -1130,7 +1204,7 @@
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Fixed / Variable</label>
+          <label class="form-label">Fixed or variable</label>
           <div class="radio-group">
             <label class="radio-option"><input type="radio" name="tx-fixed-var" value=""> <span>—</span></label>
             <label class="radio-option"><input type="radio" name="tx-fixed-var" value="fixed"> <span>Fixed</span></label>
@@ -1167,7 +1241,7 @@
           </div>
         </div>
         <div class="form-group" style="flex:1">
-          <label class="form-label" for="tx-receipt">Receipt Photo (optional)</label>
+          <label class="form-label" for="tx-receipt">Receipt photo (optional)</label>
           <input type="file" id="tx-receipt" accept="image/*">
           <img class="receipt-preview hidden" id="tx-receipt-preview" alt="Receipt preview">
         </div>
@@ -1178,7 +1252,7 @@
         <button class="btn btn-danger btn-sm hidden" id="btn-tx-delete">Delete</button>
       </div>
       <button class="btn btn-secondary modal-close" data-modal="tx">Cancel</button>
-      <button class="btn btn-primary" id="btn-tx-save">Save Transaction</button>
+      <button class="btn btn-primary" id="btn-tx-save">Save</button>
     </div>
   </div>
 </div>
@@ -1187,8 +1261,8 @@
 <div class="modal-backdrop" id="modal-budget-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-budget-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-budget-title">Set Budget</span>
-      <button class="btn-icon modal-close" data-modal="budget">✕</button>
+      <span class="modal-title" id="modal-budget-title">Set budget</span>
+      <button class="btn-icon modal-close" data-modal="budget" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -1196,13 +1270,13 @@
         <select class="form-select" id="budget-category"></select>
       </div>
       <div class="form-group">
-        <label class="form-label" for="budget-amount">Monthly Budget Amount</label>
+        <label class="form-label" for="budget-amount">Monthly amount</label>
         <input type="number" class="form-input" id="budget-amount" placeholder="0.00" min="0" step="0.01">
       </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary modal-close" data-modal="budget">Cancel</button>
-      <button class="btn btn-primary" id="btn-budget-save">Save Budget</button>
+      <button class="btn btn-primary" id="btn-budget-save">Save</button>
     </div>
   </div>
 </div>
@@ -1211,31 +1285,31 @@
 <div class="modal-backdrop" id="modal-goal-backdrop" aria-hidden="true">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-goal-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-goal-title">New Savings Goal</span>
-      <button class="btn-icon modal-close" data-modal="goal">✕</button>
+      <span class="modal-title" id="modal-goal-title">New savings goal</span>
+      <button class="btn-icon modal-close" data-modal="goal" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label" for="goal-name">Goal Name</label>
+        <label class="form-label" for="goal-name">Goal name</label>
         <input type="text" class="form-input" id="goal-name" placeholder="e.g. Emergency Fund">
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="goal-target">Target Amount</label>
+          <label class="form-label" for="goal-target">Target amount</label>
           <input type="number" class="form-input" id="goal-target" placeholder="10000.00" min="0" step="0.01">
         </div>
         <div class="form-group">
-          <label class="form-label" for="goal-current">Current Amount</label>
+          <label class="form-label" for="goal-current">Saved so far</label>
           <input type="number" class="form-input" id="goal-current" placeholder="0.00" min="0" step="0.01" value="0">
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="goal-deadline">Target Date (optional)</label>
+          <label class="form-label" for="goal-deadline">Target date (optional)</label>
           <input type="date" class="form-input" id="goal-deadline">
         </div>
         <div class="form-group">
-          <label class="form-label" for="goal-monthly">Monthly Contribution</label>
+          <label class="form-label" for="goal-monthly">Monthly contribution</label>
           <input type="number" class="form-input" id="goal-monthly" placeholder="250.00" min="0" step="0.01">
         </div>
       </div>
@@ -1252,7 +1326,7 @@
         <button class="btn btn-danger btn-sm hidden" id="btn-goal-delete">Delete</button>
       </div>
       <button class="btn btn-secondary modal-close" data-modal="goal">Cancel</button>
-      <button class="btn btn-primary" id="btn-goal-save">Save Goal</button>
+      <button class="btn btn-primary" id="btn-goal-save">Save</button>
     </div>
   </div>
 </div>
@@ -1261,12 +1335,12 @@
 <div class="modal-backdrop" id="modal-contribute-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true">
     <div class="modal-header">
-      <span class="modal-title">Add Contribution</span>
-      <button class="btn-icon modal-close" data-modal="contribute">✕</button>
+      <span class="modal-title">Add funds</span>
+      <button class="btn-icon modal-close" data-modal="contribute" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label" for="contribute-amount">Amount to Add</label>
+        <label class="form-label" for="contribute-amount">Amount</label>
         <input type="number" class="form-input" id="contribute-amount" placeholder="0.00" min="0" step="0.01">
       </div>
     </div>
@@ -1281,17 +1355,17 @@
 <div class="modal-backdrop" id="modal-rule-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-rule-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-rule-title">Add Rule</span>
-      <button class="btn-icon modal-close" data-modal="rule">✕</button>
+      <span class="modal-title" id="modal-rule-title">Add rule</span>
+      <button class="btn-icon modal-close" data-modal="rule" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label" for="rule-pattern">Merchant Pattern</label>
+        <label class="form-label" for="rule-pattern">Merchant contains</label>
         <input type="text" class="form-input" id="rule-pattern" placeholder='e.g. Whole Foods or /netflix/i'>
         <div class="form-hint">Plain text = contains match. Wrap in / / for regex.</div>
       </div>
       <div class="form-group">
-        <label class="form-label" for="rule-category">Assign Category</label>
+        <label class="form-label" for="rule-category">Category</label>
         <select class="form-select" id="rule-category"></select>
       </div>
     </div>
@@ -1309,8 +1383,8 @@
 <div class="modal-backdrop" id="modal-category-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-cat-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-cat-title">Add Category</span>
-      <button class="btn-icon modal-close" data-modal="category">✕</button>
+      <span class="modal-title" id="modal-cat-title">Add category</span>
+      <button class="btn-icon modal-close" data-modal="category" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -1333,7 +1407,7 @@
         <button class="btn btn-danger btn-sm hidden" id="btn-cat-delete">Delete</button>
       </div>
       <button class="btn btn-secondary modal-close" data-modal="category">Cancel</button>
-      <button class="btn btn-primary" id="btn-cat-save">Save Category</button>
+      <button class="btn btn-primary" id="btn-cat-save">Save</button>
     </div>
   </div>
 </div>
@@ -1343,7 +1417,7 @@
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title">
     <div class="modal-header">
       <span class="modal-title" id="modal-confirm-title">Confirm</span>
-      <button class="btn-icon modal-close" data-modal="confirm">✕</button>
+      <button class="btn-icon modal-close" data-modal="confirm" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <p id="modal-confirm-text" style="color:var(--text-secondary);line-height:1.6"></p>
@@ -1367,7 +1441,7 @@
   <div class="shortcut-panel" onclick="event.stopPropagation()">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
       <h3 style="margin:0">Keyboard Shortcuts</h3>
-      <button class="btn-icon" onclick="document.getElementById('shortcut-overlay').classList.remove('open')">✕</button>
+      <button class="btn-icon" onclick="document.getElementById('shortcut-overlay').classList.remove('open')" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="shortcut-row"><span class="shortcut-desc">New transaction</span><div class="shortcut-keys"><kbd class="kbd">N</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Focus quick entry</span><div class="shortcut-keys"><kbd class="kbd">Q</kbd></div></div>
@@ -1376,6 +1450,7 @@
     <div class="shortcut-row"><span class="shortcut-desc">Transactions</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">T</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Budget</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">B</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Analytics</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">A</kbd></div></div>
+    <div class="shortcut-row"><span class="shortcut-desc">Rewards</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">W</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Quick backup</span><div class="shortcut-keys"><kbd class="kbd">ctrl</kbd> <kbd class="kbd">S</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Close modal / escape</span><div class="shortcut-keys"><kbd class="kbd">Esc</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Show this overlay</span><div class="shortcut-keys"><kbd class="kbd">?</kbd></div></div>
@@ -1383,12 +1458,29 @@
 </div>
 
 <!-- Toast Container -->
+<!-- Celebration: a plain card, shown once per level or award -->
+<div class="modal-backdrop" id="modal-celebrate-backdrop" aria-hidden="true">
+  <div class="modal modal-sm celebrate" role="dialog" aria-modal="true" aria-labelledby="celebrate-title">
+    <div class="celebrate-art" id="celebrate-art"></div>
+    <div class="celebrate-kicker" id="celebrate-kicker">Level up</div>
+    <h2 class="celebrate-title" id="celebrate-title">Level 2</h2>
+    <p class="celebrate-text" id="celebrate-text"></p>
+    <div class="celebrate-foot">
+      <span class="celebrate-count" id="celebrate-count"></span>
+      <button class="btn btn-primary btn-lg" id="btn-celebrate-next">Nice</button>
+    </div>
+  </div>
+</div>
+
+<div class="xp-pop" id="xp-pop" aria-live="polite"></div>
 <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 
 <!-- ================================================================
      SCRIPTS
      ================================================================ -->
 <script src="./vendor/chart.umd.js"></script>
+<script src="icons.js"></script>
+<script src="gamify.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,76 @@
+---
+name: PennyWise+
+description: A private money tracker that feels like a paid app. Neutral graphite, one amber accent, big plain numbers, and a rank that grows with the habit.
+version: 2.0
+colors:
+  accent: "#f5a623"
+  background: "#0b0b0d"
+  surface: "#151518"
+  surface-2: "#1d1d21"
+  surface-3: "#2b2b31"
+  border: "#24242a"
+  text: "#f5f5f7"
+  text-2: "#a9a9b3"
+  text-3: "#8b8b96"
+  income: "#3ec488"
+  expense: "#f0605d"
+  savings: "#62a9ec"
+  warning: "#f0b13a"
+  bronze: "#c98b5b"
+  silver: "#b9c0cc"
+  gold: "#e9bd4c"
+  platinum: "#9fe3dc"
+typography:
+  family: Inter (bundled, vendor/)
+  page-title: { size: 1.75rem, weight: 700, letterSpacing: -0.02em }
+  hero-number: { size: 2.375rem, weight: 700, letterSpacing: -0.03em }
+  card-title: { size: 1rem, weight: 650 }
+  body: { size: 15px, weight: 400 }
+  supporting: { size: 13px, weight: 400–500, color: text-2 }
+rounded: { tag: 6px, input: 10px, button: 12px, card: 16px, sheet: 20px }
+---
+
+# PennyWise+ design rules
+
+These apply to every piece of UI. The working tokens are at the top of `style.css`.
+
+## Identity
+
+A calm, private money tracker in the class of the paid apps people budget with.
+Neutral graphite surfaces, one amber accent, big plain numbers. Nothing glows,
+bounces or throws confetti. Every element earns its place.
+
+## Colour
+
+- **Amber (`--accent`)** is for the one thing to press, and for your own progress (XP, streak, today's dot).
+- **Green and red** mean money in and money out, and over or under a plan. They are not decoration: totals stay white, and only a negative result turns red.
+- **Chosen** (tabs, segments, the active nav item) is white on graphite, not amber.
+- **Metals** (`--bronze`, `--silver`, `--gold`, `--platinum`) belong to rank and awards only.
+- Always use CSS variables. No gradients on surfaces, no glows, no coloured side stripes, no boxes inside boxes.
+
+## Type
+
+- One family, **Inter**, bundled in `vendor/`. `--font-mono` still exists as a name and resolves to Inter.
+- **Sentence case** everywhere. No uppercase labels, no positive letter-spacing.
+- Numbers use tabular figures. Nothing a person needs to read is under 12px.
+
+## Layout
+
+- Desktop: 240px sidebar, content up to 1120px. Phone (≤768px): top bar with rank chip, bottom tab bar, dialogs as bottom sheets.
+- Home leads with the month: **Left to spend** (or net saved when there's no budget) beside the **player card**, then the four totals.
+- Lists are rows with hairlines inside one card.
+
+## Icons
+
+One monochrome set, **Lucide**, from `icons.js`. Use `Icon('name')` in JS or
+`<svg class="i"><use href="#i-name"/></svg>` in HTML. To add one, add its name
+to `tools/build-icons.mjs` and re-run it. Category emoji are the person's own
+data and stay as they chose them.
+
+## Rank and rewards
+
+- Everything is **derived** from records (`gamify.js`): delete an entry and its XP goes; restore a backup and the rank comes back.
+- XP rewards **the habit, never the money**: recording, tagging, planning, saving on purpose. Nothing scales with income, balance or spending, and every source has a daily cap.
+- A month only counts as "under budget" if it was tracked on at least 6 days, so not logging never looks like not spending.
+- Streaks forgive: a "Nothing to log today" check-in keeps a no-spend day lit, and every 7 days in a row saves a freeze (max 2).
+- Celebrations are a plain card with a short chime and a light buzz, once per level or award tier. Sound and vibration can be turned off, and so can the whole layer.

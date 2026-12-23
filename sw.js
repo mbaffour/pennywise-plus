@@ -1,8 +1,7 @@
-const CACHE = 'pennywise-v3-mobile';
+const CACHE = 'pennywise-v4-rank';
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './manifest.json', './logo.png',
-  'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap',
-  './vendor/chart.umd.js',
+  './', './index.html', './style.css', './app.js', './gamify.js', './icons.js', './manifest.json', './logo.png',
+  './vendor/chart.umd.js', './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
 ];
 
 self.addEventListener('install', e => {
