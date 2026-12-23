@@ -236,6 +236,9 @@ const State = {
 const Utils = {
   currency() { return State.getSetting('currency', CONFIG.CURRENCY); },
 
+  // The same as fmt, for passing to the charts.
+  money: v => Utils.fmt(v),
+
   fmt(amount, showSign = false) {
     const sym = this.currency();
     const abs = Math.abs(amount);
@@ -406,7 +409,7 @@ const Transactions = {
   async duplicate(id) {
     const tx = await DB.get('transactions', id);
     if (!tx) return;
-    const { id: _id, createdAt: _c, ...rest } = tx;
+    const { id: _id, createdAt: _c, receiptId: _r, ...rest } = tx;
     const today = Utils.today();
     return await DB.put('transactions', { ...rest, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
   },
@@ -429,6 +432,8 @@ const Transactions = {
       needsWants:       data.needsWants || null,
       fixedVariable:    data.fixedVariable || null,
       receiptData:      data.receiptData || null,
+      receiptId:        data.receiptId || null,     // entries that came from one receipt share it
+      items:            Receipt.cleanItems(data.items),
       createdAt:        data.createdAt || new Date().toISOString(),
     };
   },
@@ -448,6 +453,7 @@ const Transactions = {
         (t.vendor  || '').toLowerCase().includes(q) ||
         (t.notes   || '').toLowerCase().includes(q) ||
         (t.tags    || []).some(tag => tag.toLowerCase().includes(q)) ||
+        (t.items   || []).some(i => i.name.toLowerCase().includes(q)) ||
         Utils.fmt(t.amount).includes(q)
       );
     }
@@ -761,9 +767,21 @@ const Analytics = {
     return result;
   },
 
-  async getTopVendors(month, year, limit = 10) {
-    const { topVendors } = await Transactions.getSummary(month, year);
-    return topVendors.slice(0, limit);
+  // The month chosen, or the last six months when there is none.
+  async getPeriod(month, year) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5);
+    const from = `${Utils.yearMonth(d)}-01`;
+    const txs = month ? await Transactions.getByYearMonth(month, year) : (await Transactions.getAll()).filter(t => t.date >= from && t.date <= Utils.today());
+    const expenses = txs.filter(t => t.type === 'expense'), income = txs.filter(t => t.type === 'income');
+    const total = l => l.reduce((s, t) => s + t.amount, 0);
+    const by = (l, fn) => { const map = new Map(); l.forEach(t => map.set(fn(t), (map.get(fn(t)) || 0) + t.amount)); return [...map].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value); };
+    return { txs, expenses, income, spent: total(expenses), got: total(income), by };
+  },
+
+  // The biggest five categories in their own colours, and the rest together in grey.
+  topParts(cats) {
+    const rest = cats.slice(5).reduce((s, c) => s + c.amount, 0);
+    return [...cats.slice(0, 5).map(c => ({ name: `${c.icon} ${c.name}`, value: c.amount, color: c.color })), ...(rest > 0 ? [{ name: 'Other', value: rest, color: 'var(--text-muted)' }] : [])];
   },
 
   async getNeedsWants(month, year) {
@@ -773,31 +791,6 @@ const Analytics = {
     const wants    = exp.filter(t=>t.needsWants==='wants').reduce((s,t)=>s+t.amount,0);
     const untagged = exp.filter(t=>!t.needsWants).reduce((s,t)=>s+t.amount,0);
     return { needs, wants, untagged };
-  },
-
-  async getFixedVariable(month, year) {
-    const txs = await Transactions.getByYearMonth(month, year);
-    const exp = txs.filter(t => t.type === 'expense');
-    const fixed    = exp.filter(t=>t.fixedVariable==='fixed').reduce((s,t)=>s+t.amount,0);
-    const variable = exp.filter(t=>t.fixedVariable==='variable').reduce((s,t)=>s+t.amount,0);
-    const untagged = exp.filter(t=>!t.fixedVariable).reduce((s,t)=>s+t.amount,0);
-    return { fixed, variable, untagged };
-  },
-
-  async getPaymentMethods(month, year) {
-    const txs = await Transactions.getByYearMonth(month, year);
-    const exp = txs.filter(t => t.type === 'expense');
-    const map = {};
-    exp.forEach(t => { map[t.paymentMethod||'other'] = (map[t.paymentMethod||'other']||0) + t.amount; });
-    const total = Object.values(map).reduce((s,v)=>s+v,0);
-    return Object.entries(map).map(([method,amount]) => ({ method, amount, pct: total>0?(amount/total)*100:0 })).sort((a,b)=>b.amount-a.amount);
-  },
-
-  async getRecurring(month, year) {
-    const txs = await Transactions.getByYearMonth(month, year);
-    const rec = txs.filter(t=>t.recurring).reduce((s,t)=>s+t.amount,0);
-    const one = txs.filter(t=>!t.recurring && t.type==='expense').reduce((s,t)=>s+t.amount,0);
-    return { recurring: rec, oneTime: one };
   },
 
   async getDailySpending(month, year) {
@@ -1052,230 +1045,19 @@ const CSVImport = {
 
 
 // ═══ 13. CHARTS ══════════════════════════════════════════════════════
+// The charts themselves are in charts.js. This is only the small progress ring.
+Viz.currency(() => Utils.currency());
 const Charts = {
-  _inst: {},
-
-  // Colours come from the CSS custom properties, read at init, so charts follow the theme.
   css(name, fallback = '#888') {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || fallback;
-  },
-  alpha(color, a) {
-    const m = /^#([0-9a-f]{6})$/i.exec(color);
-    if (!m) return color;
-    const n = parseInt(m[1], 16);
-    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
-  },
-  FONT: "Inter, -apple-system, 'Segoe UI', system-ui, sans-serif",
-
-  _defaults() {
-    return {
-      gridColor:   this.css('--border-subtle', 'rgba(255,255,255,0.06)'),
-      textColor:   this.css('--text-secondary', '#a9a9b3'),
-      fontFamily:  this.FONT,
-    };
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   },
 
-  destroy(id) {
-    if (this._inst[id]) { this._inst[id].destroy(); delete this._inst[id]; }
-  },
-
-  destroyAll() {
-    Object.keys(this._inst).forEach(id => this.destroy(id));
-  },
-
-  _make(id, config) {
-    this.destroy(id);
-    const canvas = document.getElementById(id);
-    if (!canvas) return null;
-    const ctx = canvas.getContext('2d');
-    const chart = new Chart(ctx, config);
-    this._inst[id] = chart;
-    return chart;
-  },
-
-  donut(id, labels, data, colors) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'doughnut',
-      data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: 'transparent', hoverBorderColor: 'rgba(255,255,255,0.2)' }] },
-      options: {
-        responsive: true, maintainAspectRatio: false, cutout: '68%',
-        plugins: {
-          legend: { display: false },
-          tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${Utils.fmt(ctx.raw)} (${((ctx.raw/ctx.dataset.data.reduce((a,b)=>a+b,0))*100).toFixed(1)}%)` } }
-        },
-      }
-    });
-  },
-
-  bar(id, labels, datasets, opts = {}) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'bar',
-      data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } }, tooltip: {} },
-        scales: {
-          x: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } },
-          y: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 }, callback: v => Utils.fmt(v) }, beginAtZero: true }
-        },
-        ...opts,
-      }
-    });
-  },
-
-  line(id, labels, datasets, opts = {}) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'line',
-      data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } } },
-        scales: {
-          x: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } },
-          y: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 }, callback: v => Utils.fmt(v) }, beginAtZero: true }
-        },
-        ...opts,
-      }
-    });
-  },
-
-  hbar(id, labels, data, colors) {
-    const d = this._defaults();
-    return this._make(id, {
-      type: 'bar',
-      data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 3 }] },
-      options: {
-        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ' ' + Utils.fmt(ctx.raw) } } },
-        scales: {
-          x: { grid: { color: d.gridColor }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 }, callback: v => Utils.fmt(v) }, beginAtZero: true },
-          y: { grid: { display: false }, ticks: { color: d.textColor, font: { family: d.fontFamily, size: 11 } } }
-        }
-      }
-    });
-  },
-
-  sparkline(canvasId, dayData, month, year) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    const days = Utils.daysInMonth(month, year);
-    canvas.width  = canvas.offsetWidth || 300;
-    canvas.height = 60;
-    const ctx = canvas.getContext('2d');
-    const vals = Array.from({length: days}, (_, i) => dayData[i+1] || 0);
-    const max  = Math.max(...vals, 1);
-    const w    = canvas.width / days;
-    const h    = canvas.height;
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    ctx.clearRect(0, 0, canvas.width, h);
-    vals.forEach((v, i) => {
-      const bh = Math.max(2, (v / max) * (h - 4));
-      ctx.fillStyle = v > 0 ? 'rgba(245,166,35,0.7)' : (isDark ? '#222220' : '#e8e3da');
-      ctx.fillRect(i * w + 1, h - bh, w - 2, bh);
-    });
-  },
-
-  gaugeArc(canvasId, pct, color) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const cx = canvas.width / 2, cy = canvas.height * 0.7;
-    const r  = Math.min(cx, cy) * 0.85;
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Background arc
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, Math.PI, 0);
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = isDark ? '#2a2a26' : '#ddd8ce';
-    ctx.stroke();
-
-    // Fill arc
-    const clampedPct = Utils.clamp(pct, 0, 100);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, Math.PI, Math.PI + (clampedPct / 100) * Math.PI);
-    ctx.strokeStyle = color || '#f5a623';
-    ctx.stroke();
-
-    // Center text
-    ctx.font = `650 18px ${Charts.FONT}`;
-    ctx.fillStyle = isDark ? '#f2ede4' : '#1a1916';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${clampedPct.toFixed(0)}%`, cx, cy + 6);
-  },
-
-  heatmap(canvasId, dayData, month, year) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    const days  = Utils.daysInMonth(month, year);
-    const firstDow = new Date(year, month - 1, 1).getDay();
-    const cols  = 7, cellSize = 38, pad = 6;
-    const rows  = Math.ceil((firstDow + days) / 7);
-    canvas.width  = cols * (cellSize + pad) + 40;
-    canvas.height = rows * (cellSize + pad) + 30;
-    const ctx   = canvas.getContext('2d');
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    const max   = Math.max(...Object.values(dayData), 1);
-    const labels = ['S','M','T','W','T','F','S'];
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font      = `500 11px ${Charts.FONT}`;
-    ctx.fillStyle = isDark ? '#6b6560' : '#908880';
-    ctx.textAlign = 'center';
-    labels.forEach((l,i) => ctx.fillText(l, i * (cellSize+pad) + cellSize/2 + 20, 12));
-
-    for (let d = 1; d <= days; d++) {
-      const pos  = firstDow + d - 1;
-      const col  = pos % 7, row = Math.floor(pos / 7);
-      const x    = col * (cellSize + pad) + 20;
-      const y    = row * (cellSize + pad) + 20;
-      const val  = dayData[d] || 0;
-      const intensity = val / max;
-      ctx.fillStyle = val > 0 ? `rgba(245,166,35,${0.15 + intensity * 0.85})` : (isDark ? '#1c1c19' : '#e8e3da');
-      ctx.beginPath();
-      ctx.roundRect(x, y, cellSize, cellSize, 4);
-      ctx.fill();
-      ctx.fillStyle = isDark ? '#a09a8e' : '#5a5550';
-      ctx.font = `500 11px ${Charts.FONT}`;
-      ctx.fillText(String(d), x + cellSize/2, y + 14);
-      if (val > 0) {
-        ctx.fillStyle = intensity > 0.6 ? '#fff' : (isDark ? '#f2ede4' : '#1a1916');
-        ctx.font = `500 10px ${Charts.FONT}`;
-        ctx.fillText(Utils.fmt(val).replace(/\.\d+$/,''), x + cellSize/2, y + cellSize - 8);
-      }
-    }
-  },
-
-  goalRing(size, pct, color) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('width', size); svg.setAttribute('height', size);
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    const r = (size - 8) / 2, cx = size/2, cy = size/2;
-    const circ = 2 * Math.PI * r;
-    const dash = (pct/100) * circ;
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    const bg = document.createElementNS('http://www.w3.org/2000/svg','circle');
-    bg.setAttribute('cx',cx); bg.setAttribute('cy',cy); bg.setAttribute('r',r);
-    bg.setAttribute('fill','none'); bg.setAttribute('stroke', isDark?'#2a2a26':'#ddd8ce'); bg.setAttribute('stroke-width','6');
-    const fill = document.createElementNS('http://www.w3.org/2000/svg','circle');
-    fill.setAttribute('cx',cx); fill.setAttribute('cy',cy); fill.setAttribute('r',r);
-    fill.setAttribute('fill','none'); fill.setAttribute('stroke',color); fill.setAttribute('stroke-width','6');
-    fill.setAttribute('stroke-dasharray',`${dash} ${circ-dash}`);
-    fill.setAttribute('stroke-dashoffset', circ/4);
-    fill.setAttribute('stroke-linecap','round');
-    const text = document.createElementNS('http://www.w3.org/2000/svg','text');
-    text.setAttribute('x',cx); text.setAttribute('y',cy+5);
-    text.setAttribute('text-anchor','middle');
-    text.setAttribute('font-size','12'); text.setAttribute('font-family', Charts.FONT);
-    text.setAttribute('font-weight','700');
-    text.setAttribute('fill', isDark?'#f2ede4':'#1a1916');
-    text.textContent = `${Math.round(pct)}%`;
-    svg.appendChild(bg); svg.appendChild(fill); svg.appendChild(text);
-    return svg;
+  ring(size, pct, color, label = `${Math.round(pct)}%`) {
+    const w = size > 80 ? 9 : 6, r = (size - w) / 2, c = size / 2, circ = 2 * Math.PI * r, shown = Utils.clamp(pct, 0, 100) / 100 * circ;
+    return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${Utils.esc(label)}">
+      <circle class="ring-track" cx="${c}" cy="${c}" r="${r}" stroke-width="${w}"/>
+      ${pct > 0 ? `<circle cx="${c}" cy="${c}" r="${r}" stroke-width="${w}" style="stroke:${Utils.esc(color)}" stroke-dasharray="${shown.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>` : ''}
+      <text x="50%" y="50%" font-size="${size > 80 ? 21 : 13}">${Utils.esc(label)}</text></svg>`;
   },
 };
 
@@ -1520,6 +1302,37 @@ const QuickEntry = {
 // ═══ 15b. RANK — XP, levels, streaks, quests, awards ═════════════════
 // The rules live in gamify.js and are derived from the records; this is the
 // part people see: the player card, celebrations, the XP pop and Rewards.
+// ================================================================
+// SECTION: RECEIPTS
+// receipt.js reads the photo; this gives it our categories and saves the result.
+// ================================================================
+const Scan = {
+  KINDS: { groceries: 2, eating: 1, gas: 3, transport: 3, household: 7, shopping: 7, clothing: 7, electronics: 7, health: 5, personal: 12, pets: 17, school: 9, entertainment: 6, gifts: 16 },
+
+  async open() {
+    const past = (await Transactions.getAll()).map(t => ({ merchant: t.vendor, date: t.date, amount: t.amount, category: t.categoryId, receiptId: t.receiptId, items: t.items }));
+    const builtIn = new Set(CONFIG.DEFAULT_RULES.map(r => r.merchantPattern));
+    Receipt.open({
+      categories: State.categories.map(c => [c.id, c.name]), fallback: 17, kinds: this.KINDS,
+      past: () => past, today: Utils.today, money: n => Utils.fmt(n), icon: Icon,
+      // The built-in rules name shops ("Apple", "Shell"), so they must not judge products.
+      rule: (text, item) => (item && Rules._cache.some(r => builtIn.has(r.merchantPattern) && text.toLowerCase().includes(r.merchantPattern.toLowerCase())) ? null : Rules.applyToVendor(text)),
+      save: r => this.save(r),
+    });
+  },
+
+  async save({ merchant, date, entries, receiptId, photo, total }) {
+    UI.closeModal('tx');
+    // The photo is kept once, on the largest entry.
+    for (const [i, e] of entries.entries()) {
+      await Transactions.add({ date, amount: e.amount, type: 'expense', categoryId: e.category, vendor: merchant, receiptId, items: e.items, receiptData: i === 0 ? photo : null });
+    }
+    UI.toast(`${Utils.fmt(total)} saved${entries.length > 1 ? ` in ${entries.length} categories` : ''}`, 'success');
+    await Router.navigate(State.currentView);
+    await Rank.check();
+  },
+};
+
 const Rank = {
   data: null,
   _timer: null,
@@ -1568,6 +1381,7 @@ const Rank = {
       level: d.level,
       badges: Object.fromEntries(d.badges.map(b => [b.id, b.tier])),
       quests: [...new Set([...prevQuests, ...d.quests.filter(q => q.done).map(q => q.key)])],
+      flame: Math.max(prev.flame ?? 0, d.flame.index),
       mile: d.daily.milestones.length ? `${d.daily.milestones.at(-1).n}:${d.daily.milestones.at(-1).day}` : (prev.mile || null),
     };
   },
@@ -1582,6 +1396,7 @@ const Rank = {
       const was = seen.badges?.[b.id] || 0;
       if (b.tier > was) out.push({ card: true, kind: 'badge', badge: b });
     }
+    if (seen.flame !== undefined && d.flame.index > seen.flame) out.push({ card: true, kind: 'flame', flame: d.flame, days: d.daily.current });
     for (const q of d.quests) if (q.done && !(seen.quests || []).includes(q.key)) out.push({ kind: 'quest', text: `Quest done: ${q.label}  +${q.xp} XP` });
     const last = d.daily.milestones.at(-1);
     if (last && last.day === d.today && `${last.n}:${last.day}` !== seen.mile) out.push({ kind: 'streak', text: `${last.n}-day streak  +${last.xp} XP` });
@@ -1648,14 +1463,33 @@ const Rank = {
     return `<svg class="dial metal-${d.rank.metal}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Level ${d.level}, ${Math.round(d.pct * 100)}% to the next">
       <circle cx="32" cy="32" r="${r}" class="dial-track"/>
       <circle cx="32" cy="32" r="${r}" class="dial-fill" stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
-      <circle cx="32" cy="32" r="21" class="dial-coin"/>
-      <circle cx="32" cy="32" r="18.5" class="dial-rim"/>
-      <text x="32" y="33" class="dial-n" text-anchor="middle" dominant-baseline="middle">${d.level}</text>
+      <image href="./art/coin-${Art.slug(d.rank.name)}.webp" x="10" y="10" width="44" height="44"/>
     </svg>`;
+  },
+
+  flame(stage, cls = '') { return `<span class="flame flame-${stage}${cls ? ' ' + cls : ''}" aria-hidden="true">${Icon('flame')}</span>`; },
+
+  // The four stages of the streak's flame, lit up to where you are.
+  flameLadder(d) {
+    return `<ol class="flame-ladder" aria-label="Flame stages">${Gamify.FLAMES.map((f, i) =>
+      `<li class="${d.daily.current > 0 && i <= d.flame.index ? 'on' : ''}">${this.flame(f.id)}<b>${f.name}</b><small>${f.min ? `${f.min} days` : 'Day 1'}</small></li>`).join('')}</ol>`;
+  },
+
+  nextUpHTML(d) {
+    const u = d.nextUp;
+    if (!u) return '';
+    const n = v => Number(v).toLocaleString('en-US');
+    return `<div class="next-up">
+      ${u.kind === 'flame' ? this.flame(u.flame, 'flame-lg') : this.disc({ icon: u.icon, tier: u.tier + 1, locked: true })}
+      <div class="award-body"><small>Closest reward</small><b>${Utils.esc(u.name)}</b>
+        <div class="award-prog"><span class="xp-bar"><i style="width:${Math.round(u.pct * 100)}%"></i></span><em>${n(u.have)} / ${n(u.need)} ${Utils.esc(u.unit)}</em></div></div>
+      ${u.title ? `<span class="next-up-title">Unlocks the title <b>${Utils.esc(u.title)}</b></span>` : ''}
+    </div>`;
   },
 
   disc(b, big = false) {
     const metal = ['none', 'bronze', 'silver', 'gold', 'platinum'][b.tier];
+    if (b.tier && !b.locked) return Art.medal(metal, Icon(b.icon), big ? 'xl' : '');
     return `<span class="disc disc-${metal}${big ? ' disc-big' : ''}" aria-hidden="true">${Icon(b.icon)}</span>`;
   },
 
@@ -1689,11 +1523,11 @@ const Rank = {
         <button class="pc-dial" onclick="App.navigate('rewards')" aria-label="Open rewards">${this.dial(d, 60)}</button>
         <div class="pc-id">
           <div class="pc-rank">${Utils.esc(d.rank.name)}${title && title !== d.rank.name ? `<span class="pc-title">${Utils.esc(title)}</span>` : ''}</div>
-          <div class="pc-xp">${d.level >= 99 ? 'Top level' : `${Utils.esc((d.span - d.into).toLocaleString())} XP to level ${d.level + 1}`}</div>
+          <div class="pc-xp">${d.level >= 99 ? 'Top level' : `Level ${d.level}, ${(d.span - d.into).toLocaleString()} XP to go`}</div>
           <div class="xp-bar"><i style="width:${Math.round(d.pct * 100)}%"></i></div>
         </div>
-        <button class="pc-streak${s.todayDone ? ' lit' : ''}" onclick="App.navigate('rewards')" aria-label="${s.current} day streak">
-          ${Icon('flame')}<b>${s.current}</b><small>day${s.current === 1 ? '' : 's'}</small>
+        <button class="pc-streak${s.todayDone ? ' lit' : ''} flame-${d.flame.id}" onclick="App.navigate('rewards')" aria-label="${s.current} day streak">
+          ${this.flame(d.flame.id, s.todayDone ? '' : 'low')}<b>${s.current}</b><small>day${s.current === 1 ? '' : 's'}</small>
         </button>
       </div>
       ${this.weekDots(d)}
@@ -1713,7 +1547,7 @@ const Rank = {
       if (on) {
         document.getElementById('topbar-streak').textContent = d.daily.current;
         document.getElementById('topbar-level').textContent = `Lv ${d.level}`;
-        chip.classList.toggle('lit', d.daily.todayDone);
+        chip.className = `rank-chip flame-${d.flame.id}${d.daily.todayDone ? ' lit' : ''}`;
         chip.setAttribute('aria-label', `Level ${d.level}, ${d.daily.current} day streak. Open rewards`);
       }
     }
@@ -1740,7 +1574,7 @@ const Rank = {
     const $ = id => document.getElementById(id);
     const d = this.data;
     if (item.kind === 'level') {
-      $('celebrate-art').innerHTML = this.dial({ ...d, level: item.level, pct: 1, rank: item.rank }, 120);
+      $('celebrate-art').innerHTML = Art.spinner(item.rank.name);
       $('celebrate-kicker').textContent = item.rankUp ? 'New rank' : 'Level up';
       $('celebrate-title').textContent = item.rankUp ? `${item.rank.name}` : `Level ${item.level}`;
       $('celebrate-text').textContent = item.rankUp ? `Level ${item.level}. ${item.rank.blurb}` : `${(d.span - d.into).toLocaleString()} XP to level ${d.level + 1}. Keep the habit going.`;
@@ -1750,8 +1584,13 @@ const Rank = {
       $('celebrate-kicker').textContent = `${b.tierName} award`;
       $('celebrate-title').textContent = b.name;
       $('celebrate-text').textContent = `${b.value.toLocaleString()} ${b.unit}. ${b.next ? `${(b.next - b.value).toLocaleString()} more for ${Gamify.TIERS[b.tier]}.` : 'The top tier.'}`;
+    } else if (item.kind === 'flame') {
+      $('celebrate-art').innerHTML = this.flame(item.flame.id, 'flame-big');
+      $('celebrate-kicker').textContent = `${item.days}-day streak`;
+      $('celebrate-title').textContent = item.flame.name;
+      $('celebrate-text').textContent = item.flame.next ? `Your flame has a new colour. ${item.flame.next.name} comes at ${item.flame.next.min} days.` : 'The last stage. It stays lit as long as you do.';
     } else {
-      $('celebrate-art').innerHTML = this.dial({ ...d, pct: 1 }, 120);
+      $('celebrate-art').innerHTML = Art.spinner(item.rank.name);
       $('celebrate-kicker').textContent = 'Your rank';
       $('celebrate-title').textContent = `Level ${item.level} · ${item.rank.name}`;
       $('celebrate-text').textContent = item.count ? `With ${item.count} new award tier${item.count === 1 ? '' : 's'} from your records.` : 'Picked up from your records.';
@@ -1761,6 +1600,7 @@ const Rank = {
     $('btn-celebrate-next').textContent = left ? 'Next' : 'Nice';
     $('btn-celebrate-next').onclick = () => this._next();
     UI.openModal('celebrate');
+    Art.spin($('celebrate-art').querySelector('.art-spin'));
     $('btn-celebrate-next').focus();
     this.chime(item.kind === 'level' ? 3 : 2);
     this.buzz();
@@ -1811,7 +1651,7 @@ const Router = {
       return;
     }
     this.current = view;
-    Charts.destroyAll();
+    Viz.hide();
 
     document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
     const el = document.getElementById(`view-${view}`);
@@ -1891,15 +1731,21 @@ const Views = {
         row.setAttribute('aria-label',row.querySelector('strong').textContent + (done?' — completed':' — not yet completed'));
       });
       document.getElementById('dash-period-label').textContent = label;
+      await this._renderTrends(period, m, y, totalIncome, totalExpense);
 
       // Onboarding
       const hasData = totalExpense > 0 || totalIncome > 0;
       document.getElementById('onboarding-card').classList.toggle('hidden', hasData);
       document.getElementById('restore-zone').classList.toggle('hidden', hasData);
+      // A brand-new install sees the welcome and the setup steps, not a page of zeros.
+      const blank = !hasData && (await DB.getAll('transactions')).length === 0;
+      document.getElementById('onboarding-card').classList.toggle('hidden', !blank);
+      document.getElementById('restore-zone').classList.toggle('hidden', !blank);
+      document.getElementById('view-dashboard').classList.toggle('is-new', blank);
 
       // Stats
-      document.getElementById('stat-income').textContent  = Utils.fmt(totalIncome);
-      document.getElementById('stat-expense').textContent = Utils.fmt(totalExpense);
+      Viz.count('stat-income', `in-${m}-${y}`, totalIncome, Utils.money);
+      Viz.count('stat-expense', `out-${m}-${y}`, totalExpense, Utils.money);
       document.getElementById('stat-savings').textContent = Utils.fmt(netSavings);
       document.getElementById('stat-savings').className   = `stat-value ${netSavings >= 0 ? 'savings' : 'negative'}`;
       document.getElementById('stat-savings-rate').textContent = `${Math.max(0,savingsRate).toFixed(0)}% saved`;
@@ -1927,32 +1773,12 @@ const Views = {
         document.getElementById('split-bar-label').textContent = netSavings >= 0 ? `${Utils.fmt(netSavings)} ahead` : `${Utils.fmt(Math.abs(netSavings))} over`;
       }
 
-      // Trend chart
+      // Six-month trend. Pointing at a month puts its figures in the headline.
       const trend = await Analytics.getMonthlyTrend(6);
-      const tLabels = trend.map(t=>t.label);
-      Charts.bar('chart-trend', tLabels, [
-        { label:'Income',   data: trend.map(t=>t.income),  backgroundColor: Charts.css('--income'),  borderRadius:6, maxBarThickness:22 },
-        { label:'Spending', data: trend.map(t=>t.expense), backgroundColor: Charts.css('--expense'), borderRadius:6, maxBarThickness:22 },
-      ]);
+      this._trend('chart-trend', 'home-trend', trend);
 
-      // Donut
       const cats = await Analytics.getSpendingByCategory(m, y);
-      const top5 = cats.slice(0,5);
-      const other = cats.slice(5).reduce((s,c)=>s+c.amount,0);
-      const dLabels = [...top5.map(c=>c.name), ...(other>0?['Other']:[])];
-      const dData   = [...top5.map(c=>c.amount), ...(other>0?[other]:[])];
-      const dColors = [...top5.map(c=>c.color), ...(other>0?[Charts.css('--bg-active')]:[] )];
-      Charts.donut('chart-donut', dLabels, dData, dColors);
-
-      // Donut legend
-      const legend = document.getElementById('donut-legend');
-      legend.innerHTML = top5.map(c=>`
-        <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-xs)">
-          <div style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></div>
-          <span style="flex:1;color:var(--text-secondary)">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</span>
-          <span style="font-family:var(--font-mono);color:var(--text-primary)">${Utils.fmt(c.amount)}</span>
-          <span style="color:var(--text-muted)">${c.pct.toFixed(0)}%</span>
-        </div>`).join('');
+      Viz.donut('chart-donut', { key: 'home-donut', name: 'Spending by category', parts: Analytics.topParts(cats), fmt: Utils.money, centre: 'spent' });
 
       // 50/30/20 rule
       const nw = await Analytics.getNeedsWants(m, y);
@@ -2032,6 +1858,57 @@ const Views = {
       }
     },
 
+    // How this month's totals compare with the same days of last month.
+    async _renderTrends(period, m, y, income, expense) {
+      const now = new Date();
+      const cur = m === now.getMonth() + 1 && y === now.getFullYear();
+      const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y;
+      const ym = `${py}-${String(pm).padStart(2,'0')}`;
+      const lastDay = Utils.daysInMonth(pm, py), upTo = cur ? Math.min(now.getDate(), lastDay) : lastDay;
+      const prev = period === 'month' ? await Transactions.getByDateRange(`${ym}-01`, `${ym}-${String(upTo).padStart(2,'0')}`) : [];
+      const sumOf = type => prev.filter(t => t.type === type).reduce((s, t) => s + t.amount, 0);
+      const show = (id, value, before, moreIsGood) => {
+        const el = document.getElementById(id);
+        const diff = before > 0 ? (value - before) / before * 100 : null;
+        el.textContent = diff === null ? (period === 'week' ? 'This week' : 'Nothing to compare yet')
+          : Math.abs(diff) < 1 ? 'Same as last month' : `${Math.abs(diff).toFixed(0)}% ${diff > 0 ? 'more' : 'less'} than last month`;
+        el.className = `stat-trend ${diff === null || Math.abs(diff) < 1 ? 'neutral' : (diff > 0) === moreIsGood ? 'good' : 'bad'}`;
+        el.title = cur && diff !== null ? `Compared with the first ${upTo} days of last month` : '';
+      };
+      show('stat-income-trend', income, sumOf('income'), true);
+      show('stat-expense-trend', expense, sumOf('expense'), false);
+    },
+
+    _trend(id, key, trend) {
+      const total = k => trend.reduce((s, t) => s + t[k], 0), net = total('income') - total('expense');
+      const kept = n => n >= 0 ? `${Utils.fmt(n)} kept` : `${Utils.fmt(-n)} over`;
+      Viz.columns(id, {
+        key, name: 'Income and spending by month', labels: trend.map(t => t.label), titles: trend.map(t => `${t.label} ${t.year}`), fmt: Utils.money,
+        series: [{ name: 'Income', tone: 'in', values: trend.map(t => t.income) }, { name: 'Spending', tone: 'out', values: trend.map(t => t.expense) }],
+        head: i => i === null ? ['Last 6 months', kept(net), `${Utils.fmt(total('expense'))} spent`] : [`${trend[i].label} ${trend[i].year}`, kept(trend[i].net), `${Utils.fmt(trend[i].expense)} spent`],
+      });
+    },
+
+    // Running total of spending against an even pace to the budget.
+    async _renderPace(m, y, budget) {
+      const el = document.getElementById('hero-pace');
+      const now = new Date(), dim = Utils.daysInMonth(m, y);
+      const isCurrent = m === now.getMonth() + 1 && y === now.getFullYear();
+      const last = isCurrent ? now.getDate() : dim;
+      const daily = await Analytics.getDailySpending(m, y);
+      const run = []; let total = 0;
+      for (let d = 1; d <= last; d++) { total += daily[d] || 0; run.push(total); }
+      el.classList.toggle('hidden', !(total > 0));
+      if (!(total > 0)) return;
+      const day = d => new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      Viz.line('hero-pace', {
+        key: `pace-${y}-${m}`, name: 'Spent so far', labels: [], titles: run.map((_, i) => day(i + 1)), values: run, span: dim, fmt: Utils.money, axes: false, height: window.innerWidth < 720 ? 84 : 104,
+        guide: budget ? { name: 'Even pace', at: i => budget * (i + 1) / dim } : null,
+        rows: i => [[Utils.fmt(daily[i + 1] || 0), 'that day', '']],
+      });
+      if (budget) el.insertAdjacentHTML('beforeend', '<div class="pace-legend"><span><i class="pace-key"></i>Spent</span><span><i class="pace-key even"></i>Even pace to your budget</span></div>');
+    },
+
     async _renderHero(period, m, y, summary) {
       const $ = id => document.getElementById(id);
       const now = new Date();
@@ -2043,11 +1920,12 @@ const Views = {
       const bar = $('hero-bar-fill'), foot = $('hero-foot');
       bar.parentElement.classList.remove('hidden');
       bar.classList.remove('over','warn');
+      $('hero-pace').classList.add('hidden');
 
       if (period === 'week') {
         const ws = await Transactions.getWeeklySummary(0);
         $('hero-label').textContent = 'Spent this week';
-        $('hero-amount').textContent = Utils.fmt(ws.spent);
+        Viz.count('hero-amount', 'week-' + m + y, ws.spent, Utils.money);
         $('hero-amount').classList.remove('negative');
         const dir = ws.pctChange > 0 ? 'more' : 'less';
         $('hero-meta').textContent = ws.pctChange === 0 ? 'The same as last week' : `${Math.abs(ws.pctChange).toFixed(0)}% ${dir} than last week`;
@@ -2057,10 +1935,11 @@ const Views = {
       }
 
       const ov = await Budgets.getOverallProgress(m, y);
+      await this._renderPace(m, y, ov.set ? ov.budgeted : 0);
       if (ov.set && ov.budgeted > 0) {
         const left = ov.budgeted - ov.spent;
         $('hero-label').textContent = left >= 0 ? 'Left to spend' : 'Over budget';
-        $('hero-amount').textContent = Utils.fmt(Math.abs(left));
+        Viz.count('hero-amount', 'left-' + m + y, Math.abs(left), Utils.money);
         $('hero-amount').classList.toggle('negative', left < 0);
         $('hero-meta').textContent = `${Utils.fmt(ov.spent)} of ${Utils.fmt(ov.budgeted)} spent`;
         bar.style.width = `${Utils.clamp(ov.pct, 0, 100)}%`;
@@ -2077,7 +1956,7 @@ const Views = {
       } else {
         const net = summary.netSavings;
         $('hero-label').textContent = net >= 0 ? 'Net saved' : 'Spent more than earned';
-        $('hero-amount').textContent = Utils.fmt(Math.abs(net));
+        Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
         $('hero-meta').textContent = `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
         bar.parentElement.classList.add('hidden');
@@ -2153,6 +2032,10 @@ const Views = {
       const start = (page-1) * CONFIG.PAGE_SIZE;
       const slice = txs.slice(start, start + CONFIG.PAGE_SIZE);
 
+      const fx = State.txFilters;
+      const active = [fx.categoryId, fx.type, fx.month, fx.payment, fx.dateStart, fx.dateEnd].filter(Boolean).length;
+      document.getElementById('tx-filter-count').textContent = active || '';
+      document.getElementById('btn-tx-clear-filters').classList.toggle('hidden', !active && !fx.search);
       document.getElementById('tx-count-label').textContent = `${total} transaction${total!==1?'s':''}`;
       document.getElementById('tx-empty').classList.toggle('hidden', total > 0);
       document.getElementById('tx-table-wrap').style.display = total > 0 ? '' : 'none';
@@ -2296,7 +2179,14 @@ const Views = {
       document.querySelectorAll('input[name="tx-fixed-var"]').forEach(r => r.checked = r.value === (tx?.fixedVariable||''));
       document.querySelectorAll('.radio-option').forEach(el => el.classList.toggle('selected', el.querySelector('input')?.checked));
 
-      // Receipt preview
+      // Items read from a receipt
+      document.getElementById('btn-tx-scan').classList.toggle('hidden', !!tx);
+      const items = document.getElementById('tx-items');
+      items.classList.toggle('hidden', !tx?.items?.length);
+      items.innerHTML = tx?.items?.length ? `<div class="form-label">Items</div><ul class="bought">${tx.items.map(i => `<li><span>${Utils.esc(i.name)}</span><b>${Utils.fmt(i.amount)}</b></li>`).join('')}</ul>` : '';
+
+      // Receipt preview. Clear the last picked file, or it would be saved on this entry too.
+      document.getElementById('tx-receipt').value = '';
       const rp = document.getElementById('tx-receipt-preview');
       if (tx?.receiptData) { rp.src = tx.receiptData; rp.classList.remove('hidden'); }
       else { rp.src=''; rp.classList.add('hidden'); }
@@ -2376,14 +2266,18 @@ const Views = {
       document.getElementById('budget-total-budgeted').textContent  = overall.set ? Utils.fmt(overall.budgeted) : '—';
       document.getElementById('budget-total-spent').textContent     = Utils.fmt(overall.spent);
       document.getElementById('budget-total-remaining').textContent = overall.set ? Utils.fmt(overall.remaining) : '—';
-      document.getElementById('budget-days-left').textContent       = Utils.daysLeftInMonth();
+      // Count today, the way Home does, and only for the month we are in.
+      const now = new Date();
+      document.getElementById('budget-days-left').textContent       = m === now.getMonth()+1 && y === now.getFullYear() ? Utils.daysLeftInMonth() + 1 : '—';
+      document.getElementById('btn-budget-overall').textContent     = overall.set ? 'Edit overall budget' : 'Set overall budget';
 
-      Charts.gaugeArc('budget-gauge', overall.set ? Math.min(100,overall.pct) : (overall.spent>0?100:0),
-        overall.pct>=100?Charts.css('--danger'):overall.pct>=80?Charts.css('--warning'):Charts.css('--income'));
+      document.getElementById('budget-gauge').innerHTML = overall.set
+        ? Charts.ring(116, overall.pct, `var(${overall.pct>=100?'--danger':overall.pct>=80?'--warning':'--accent'})`)
+        : Charts.ring(116, 0, '', '—');
 
       const list = document.getElementById('budget-list');
       if (!progress.length) {
-        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${Icon('wallet')}</div><div class="empty-state-title">No budgets set</div><div class="empty-state-text">Set budgets for categories to track your spending limits.</div><button class="btn btn-primary" onclick="Views.Budget._openBudgetModal()">+ Set Category Budget</button></div>`;
+        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${Icon('wallet')}</div><div class="empty-state-title">No budgets set</div><div class="empty-state-text">Set budgets for categories to track your spending limits.</div><button class="btn btn-primary" onclick="Views.Budget._openBudgetModal()">Add a category budget</button></div>`;
         return;
       }
 
@@ -2391,7 +2285,7 @@ const Views = {
         const cat = State.getCat(b.categoryId);
         const pct = Utils.clamp(b.pct,0,100);
         const fillClass = b.status==='over'?'danger':b.status==='warning'?'warning':'';
-        const statusText = b.status==='over'?`Over by ${Utils.fmt(b.spent-b.amount)}`:b.status==='warning'?`${pct.toFixed(0)}% used — watch out!`:`${Utils.fmt(b.remaining)} remaining`;
+        const statusText = b.status==='over'?`Over by ${Utils.fmt(b.spent-b.amount)}`:b.status==='warning'?`${pct.toFixed(0)}% used`:`${Utils.fmt(b.remaining)} remaining`;
         return `<div class="budget-row">
           <div class="budget-row-header">
             <div class="budget-cat-icon" style="background:${cat.color}22">${Utils.esc(cat.icon)}</div>
@@ -2409,6 +2303,9 @@ const Views = {
     },
 
     _openBudgetModal(catId=null, amount=null) {
+      this._overall = false;
+      document.getElementById('budget-category-group').classList.remove('hidden');
+      document.getElementById('modal-budget-title').textContent = 'Category budget';
       State.editingBudgetCatId = catId;
       UI.populateCatSelect(document.getElementById('budget-category'), catId);
       document.getElementById('budget-amount').value = amount || '';
@@ -2418,6 +2315,13 @@ const Views = {
     async save() {
       const catId = Number(document.getElementById('budget-category').value);
       const amt   = parseFloat(document.getElementById('budget-amount').value);
+      if (this._overall) {
+        if (!(amt > 0)) { UI.toast('Enter a valid amount','warning'); return; }
+        await Budgets.setOverall(amt, State.budgetMonth, State.budgetYear);
+        UI.closeModal('budget'); UI.toast('Overall budget saved','success');
+        await this.refresh();
+        return;
+      }
       if (!catId || !amt || amt<=0) { UI.toast('Enter a valid amount','warning'); return; }
       await Budgets.set(catId, amt, State.budgetMonth, State.budgetYear);
       UI.closeModal('budget'); UI.toast('Budget saved','success');
@@ -2425,21 +2329,25 @@ const Views = {
     },
 
     async setOverall() {
-      const amt = parseFloat(prompt('Enter overall monthly budget amount:'));
-      if (isNaN(amt) || amt <= 0) return;
-      await Budgets.setOverall(amt, State.budgetMonth, State.budgetYear);
-      UI.toast('Overall budget saved','success'); await this.refresh();
+      const cur = await Budgets.getOverallProgress(State.budgetMonth, State.budgetYear);
+      this._overall = true;
+      document.getElementById('budget-category-group').classList.add('hidden');
+      document.getElementById('modal-budget-title').textContent = 'Overall monthly budget';
+      const input = document.getElementById('budget-amount');
+      input.value = cur.set ? cur.budgeted : '';
+      UI.openModal('budget');
+      input.focus();
     },
   },
 
   // ── ANALYTICS ──────────────────────────────────────────────────
   Analytics: {
     _activeTab: 'spending',
-    _month: null, _year: null,
+    _month: undefined, _year: undefined,   // a month of null is the last six months
 
     async render() {
       const now = new Date();
-      if (!this._month) { this._month = now.getMonth()+1; this._year = now.getFullYear(); }
+      if (this._month === undefined) { this._month = now.getMonth()+1; this._year = now.getFullYear(); }
       this._populateMonthSelect();
       await this._renderTab(this._activeTab);
     },
@@ -2453,18 +2361,19 @@ const Views = {
         const o = document.createElement('option');
         o.value = `${d.getFullYear()}-${d.getMonth()+1}`;
         o.textContent = d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
-        if (i===0) o.selected=true;
         sel.appendChild(o);
       }
+      sel.value = this._month ? `${this._year}-${this._month}` : '';
     },
 
     async _renderTab(tab) {
       this._activeTab = tab;
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+      document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('active', b.dataset.tab===tab); b.setAttribute('aria-selected', b.dataset.tab===tab); });
+      Viz.pill(document.querySelector('#view-analytics .tab-bar'), document.querySelector('.tab-btn.active'));
+      document.getElementById('analytics-month').classList.toggle('hidden', tab==='trends' || tab==='calendar');
       document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id===`tab-${tab}`));
 
       const m = this._month, y = this._year;
-      Charts.destroyAll();
 
       if (tab==='spending') await this._renderSpending(m,y);
       if (tab==='trends')   await this._renderTrends();
@@ -2474,63 +2383,58 @@ const Views = {
     },
 
     async _renderSpending(m,y) {
-      const cats = await Analytics.getSpendingByCategory(m,y);
-      Charts.donut('chart-cat-donut', cats.map(c=>c.name), cats.map(c=>c.amount), cats.map(c=>c.color));
-      const table = document.getElementById('spending-cat-table');
-      table.innerHTML = cats.slice(0,10).map(c=>`
-        <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border-subtle)">
-          <div style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></div>
-          <span style="flex:1;font-size:var(--text-sm)">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</span>
-          <span style="font-family:var(--font-mono);font-size:var(--text-sm)">${Utils.fmt(c.amount)}</span>
-          <span style="color:var(--text-muted);font-size:var(--text-xs);width:36px;text-align:right">${c.pct.toFixed(0)}%</span>
-        </div>`).join('');
+      const p = await Analytics.getPeriod(m, y);
+      const cats = p.by(p.expenses, t => t.categoryId).map(c => ({ ...State.getCat(c.name), amount: c.value }));
+      Viz.flow('chart-flow', { key: 'flow', name: 'Where the money went', income: p.by(p.income, t => t.vendor || State.getCat(t.categoryId).name), spending: cats.map(c => ({ name: c.name, value: c.amount })), fmt: Utils.money });
+      Viz.donut('chart-cat-donut', { key: 'cat-donut', name: 'Spending by category', parts: Analytics.topParts(cats), fmt: Utils.money, centre: 'spent' });
+      Viz.bars('spending-cat-table', { key: 'cat-bars', name: 'Every category', rows: cats.map(c => ({ name: `${c.icon} ${c.name}`, value: c.amount })), whole: p.spent, fmt: Utils.money });
 
       // Category trend select
       const sel = document.getElementById('cat-trend-select');
+      const chosen = Number(sel.value);
       sel.innerHTML = State.categories.filter(c=>c.id!==18).map(c=>`<option value="${c.id}">${Utils.esc(c.icon)} ${Utils.esc(c.name)}</option>`).join('');
       sel.onchange = async () => {
         const trend = await Analytics.getMonthlyTrend(6);
         const catId = Number(sel.value);
         const txsByMonth = await Promise.all(trend.map(t=>Transactions.getByYearMonth(t.month,t.year)));
         const vals = txsByMonth.map((txs,i)=>txs.filter(t=>t.type==='expense'&&t.categoryId===catId).reduce((s,t)=>s+t.amount,0));
-        Charts.line('chart-cat-trend', trend.map(t=>t.label), [{
-          label: State.getCat(catId).name, data: vals, borderColor:Charts.css('--accent'), backgroundColor:Charts.alpha(Charts.css('--accent'),0.08), tension:0.35, fill:true, pointRadius:0, borderWidth:2,
-        }]);
+        Viz.columns('chart-cat-trend', { key: 'cat-trend', name: `${State.getCat(catId).name} by month`, labels: trend.map(t=>t.label), titles: trend.map(t=>`${t.label} ${t.year}`), fmt: Utils.money,
+          series: [{ name: 'Spent', tone: 'out', values: vals }],
+          head: i => i === null ? ['Average month', Utils.fmt(vals.reduce((s, v) => s + v, 0) / (vals.length - Math.max(0, vals.findIndex(v => v > 0))))] : [`${trend[i].label} ${trend[i].year}`, Utils.fmt(vals[i])] });
       };
+      const start = chosen || cats[0]?.id;
+      if (start && sel.querySelector(`option[value="${start}"]`)) sel.value = start;
       sel.dispatchEvent(new Event('change'));
     },
 
     async _renderTrends() {
       const trend = await Analytics.getMonthlyTrend(6);
-      const labels = trend.map(t=>`${t.label} ${t.year}`);
-      Charts.bar('chart-income-expense', labels, [
-        { label:'Income',   data:trend.map(t=>t.income),  backgroundColor: Charts.css('--income'),  borderRadius:6, maxBarThickness:22 },
-        { label:'Spending', data:trend.map(t=>t.expense), backgroundColor: Charts.css('--expense'), borderRadius:6, maxBarThickness:22 },
-      ]);
-      Charts.bar('chart-net-savings', labels, [
-        { label:'Net Savings', data:trend.map(t=>t.net), backgroundColor: trend.map(t=>t.net>=0?Charts.css('--income'):Charts.css('--expense')), borderRadius:6, maxBarThickness:22 }
-      ]);
-      Charts.line('chart-savings-rate', labels, [{
-        label:'Savings Rate %', data:trend.map(t=>t.income>0?(t.net/t.income*100):0),
-        borderColor:Charts.css('--savings'), backgroundColor:Charts.alpha(Charts.css('--savings'),0.08), tension:0.35, fill:true, pointRadius:0, borderWidth:2,
-      }], { scales:{ y:{ ticks:{ callback: v=>`${v}%` } } } });
+      const labels = trend.map(t => t.label), titles = trend.map(t => `${t.label} ${t.year}`);
+      Views.Dashboard._trend('chart-income-expense', 'trend', trend);
+      Viz.columns('chart-net-savings', { key: 'net', name: 'Net saved by month', labels, titles, fmt: v => (v < 0 ? '−' : '') + Utils.fmt(v), series: [{ name: 'Net saved', tone: v => v < 0 ? 'short' : 'kept', values: trend.map(t => t.net) }] });
+      // A month with no income has no savings rate, so it is left out instead of shown as 0%.
+      const rated = trend.filter(t => t.income > 0), rate = t => t.net / t.income * 100, pct = v => `${Math.round(v)}%`;
+      if (rated.length > 1) Viz.line('chart-savings-rate', { key: 'rate', name: 'Savings rate', labels: rated.map(t => t.label), titles: rated.map(t => `${t.label} ${t.year}`), values: rated.map(rate), fmt: pct, tick: pct, tone: 'kept' });
+      else document.getElementById('chart-savings-rate').innerHTML = `<p class="muted">${rated.length ? `${pct(rate(rated[0]))} in ${rated[0].label}. A line appears with a second month of income.` : 'Add income to see how much of it you keep.'}</p>`;
     },
 
     async _renderMerchants(m,y) {
-      const vendors = await Analytics.getTopVendors(m,y,10);
-      if (!vendors.length) return;
-      Charts.hbar('chart-merchants', vendors.map(v=>v.vendor||'Unknown'), vendors.map(v=>v.amount), vendors.map((_,i)=>`hsl(${i*25},60%,55%)`));
+      const txs = (await Analytics.getPeriod(m, y)).txs.filter(t => t.items?.length);
+      const bought = Receipt.purchases(txs.map(t => ({ ...t, category: t.categoryId })));
+      document.getElementById('bought-list').innerHTML = bought.length
+        ? `<ul class="bought">${bought.slice(0,50).map(p => `<li><span>${Utils.esc(p.name)}<small>${Utils.esc(State.getCat(p.category).name)} · ${p.times > 1 ? `${p.times} times, last ${Utils.fmt(p.last)}` : 'once'} on ${Utils.fmtDate(p.lastDate,'short')}</small></span><b>${Utils.fmt(p.total)}</b></li>`).join('')}</ul>`
+        : `<p class="muted">Scan a receipt and every item on it is listed here.</p>`;
+      const p = await Analytics.getPeriod(m, y);
+      Viz.bars('chart-merchants', { key: 'merchants', name: 'Top merchants', rows: p.by(p.expenses, t => t.vendor || 'No merchant').slice(0, 10), whole: p.spent, fmt: Utils.money });
     },
 
     async _renderBreakdown(m,y) {
-      const nw = await Analytics.getNeedsWants(m,y);
-      Charts.donut('chart-needs-wants',['Needs','Wants','Untagged'],[nw.needs,nw.wants,nw.untagged],[Charts.css('--income'),Charts.css('--warning'),Charts.css('--bg-active')]);
-      const fv = await Analytics.getFixedVariable(m,y);
-      Charts.donut('chart-fixed-variable',['Fixed','Variable','Untagged'],[fv.fixed,fv.variable,fv.untagged],[Charts.css('--savings'),Charts.css('--accent'),Charts.css('--bg-active')]);
-      const pm = await Analytics.getPaymentMethods(m,y);
-      Charts.donut('chart-payment-methods', pm.map(p=>CONFIG.PAYMENT_LABELS[p.method]||p.method), pm.map(p=>p.amount), pm.map((_,i)=>`hsl(${i*50},55%,55%)`));
-      const rec = await Analytics.getRecurring(m,y);
-      Charts.donut('chart-recurring',['Recurring','One-time'],[rec.recurring,rec.oneTime],['#9b7eb8','#7ab3c4']);
+      const p = await Analytics.getPeriod(m, y), of = fn => p.expenses.filter(fn).reduce((s, t) => s + t.amount, 0);
+      const cut = (id, name, parts) => Viz.split(id, { name, fmt: Utils.money, parts: parts.map(([label, tone, value]) => ({ name: label, tone, value })) });
+      cut('chart-needs-wants', 'Needs and wants', [['Needs', 'in', of(t => t.needsWants === 'needs')], ['Wants', 'out', of(t => t.needsWants === 'wants')], ['Not tagged', 'rest', of(t => !['needs', 'wants'].includes(t.needsWants))]]);
+      cut('chart-fixed-variable', 'Fixed and variable', [['Fixed', 'in', of(t => t.fixedVariable === 'fixed')], ['Variable', 'out', of(t => t.fixedVariable === 'variable')], ['Not tagged', 'rest', of(t => !['fixed', 'variable'].includes(t.fixedVariable))]]);
+      cut('chart-recurring', 'Recurring and one-time', [['Recurring', 'in', of(t => t.recurring)], ['One-time', 'out', of(t => !t.recurring)]]);
+      Viz.bars('chart-payment-methods', { key: 'methods', name: 'Payment methods', rows: p.by(p.expenses, t => CONFIG.PAYMENT_LABELS[t.paymentMethod] || t.paymentMethod || 'Not set'), whole: p.spent, fmt: Utils.money });
     },
 
     async _renderCalendar(m,y) {
@@ -2548,7 +2452,8 @@ const Views = {
       const drawHeatmap = async () => {
         const [hy,hm] = sel.value.split('-').map(Number);
         const data = await Analytics.getDailySpending(hm,hy);
-        Charts.heatmap('chart-heatmap',data,hm,hy);
+        const isNow = hy === now.getFullYear() && hm === now.getMonth()+1;
+        Viz.calendar('chart-heatmap', { name: 'Daily spending', year: hy, month: hm, days: data, fmt: Utils.money, today: isNow ? now.getDate() : 32 });
       };
       sel.onchange = drawHeatmap;
       await drawHeatmap();
@@ -2569,8 +2474,7 @@ const Views = {
       grid.innerHTML = goals.map(g => {
         const { pct, remaining, monthsLeft, onTrack } = Goals.calcProgress(g);
         const projected = Goals.projectedDate(g);
-        const ring = Charts.goalRing(64, pct, g.color||'#5b9bd5');
-        const ringHtml = ring.outerHTML;
+        const ringHtml = Charts.ring(64, pct, g.color||'#5b9bd5');
         return `<div class="goal-card">
           <div class="goal-card-header">
             <div class="goal-ring-wrap">${ringHtml}</div>
@@ -2664,7 +2568,7 @@ const Views = {
         return `<div class="rule-row ${r.isActive?'':'inactive'}">
           <div class="rule-pattern">${Utils.esc(r.merchantPattern)}</div>
           <div class="rule-arrow">${Icon('arrow-right')}</div>
-          <div class="rule-category"><span style="background:${cat.color}22;color:${cat.color};padding:2px 6px;border-radius:3px;font-size:var(--text-xs)">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></div>
+          <div class="rule-category"><span style="background:${cat.color}22;color:${cat.color};padding:2px 8px;border-radius:var(--radius-pill);font-size:var(--text-xs);white-space:nowrap">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></div>
           <label class="toggle-switch" title="${r.isActive?'Active':'Inactive'}">
             <input type="checkbox" ${r.isActive?'checked':''} onchange="Rules.toggle(${r.id}).then(()=>Views.Rules.refresh())">
             <span class="toggle-slider"></span>
@@ -3056,7 +2960,7 @@ Views.Rewards = {
 
     body.innerHTML = `
       <section class="card rw-hero">
-        <div class="rw-dial">${Rank.dial(d, 112)}</div>
+        <div class="rw-dial">${Art.spinner(d.rank.name)}</div>
         <div class="rw-id">
           <div class="rw-kicker">Level ${d.level}</div>
           <h2 class="rw-rank">${Utils.esc(d.rank.name)}</h2>
@@ -3071,10 +2975,11 @@ Views.Rewards = {
           </label>
         </div>
         <div class="rw-stats">
-          <div class="rw-stat"><span>${Icon('flame')} Day streak</span><b>${s.current}</b><small>Best ${s.longest}${s.bank ? ` · ${s.bank} freeze${s.bank > 1 ? 's' : ''} saved` : ''}</small></div>
+          <div class="rw-stat"><span>${Rank.flame(d.flame.id)} Day streak</span><b>${s.current}</b><small>Best ${s.longest}${s.bank ? ` · ${s.bank} freeze${s.bank > 1 ? 's' : ''} saved` : ''}</small></div>
           <div class="rw-stat"><span>${Icon('calendar-days')} This week</span><b>${w.thisWeek}<em>/${w.goal}</em></b><small>${w.current ? `${w.current} week${w.current > 1 ? 's' : ''} in a row` : 'days with bookkeeping'}</small></div>
-          <div class="rw-stat"><span>${Icon('award')} Awards</span><b>${earned}<em>/${d.badges.length}</em></b><small>${d.badges.reduce((a, b) => a + b.tier, 0)} tiers earned</small></div>
+          <div class="rw-stat"><span>${Icon('award')} Awards</span><b>${earned}<em>/${d.badges.length}</em></b><small>${(n => `${n} ${n === 1 ? 'tier' : 'tiers'} earned`)(d.badges.reduce((a, b) => a + b.tier, 0))}</small></div>
         </div>
+        ${Rank.nextUpHTML(d)}
       </section>
 
       <div class="rw-grid">
@@ -3086,13 +2991,14 @@ Views.Rewards = {
             ${s.todayDone ? `<span class="muted">${Icon('circle-check')} Today is logged</span>` : `<button class="btn btn-secondary btn-sm" onclick="Rank.checkIn()">${Icon('calendar-check')} Nothing to log today</button>`}
             <span class="muted">All three: +${40} XP</span>
           </div>
+          <div class="rw-flame"><div class="card-title">Your flame</div>${Rank.flameLadder(d)}</div>
         </section>
 
         <section class="card">
           <div class="card-header"><div class="card-title">Rank road</div><span class="muted">${d.rank.next ? `${Utils.esc(d.rank.next.name)} at level ${d.rank.next.min}` : 'Top rank'}</span></div>
           <ol class="road">
             ${Gamify.RANKS.map((r, i) => `<li class="${i < d.rank.index ? 'passed' : i === d.rank.index ? 'here' : ''}">
-              <span class="road-dot metal-${r.metal}">${i <= d.rank.index ? Icon('check') : ''}</span>
+              ${Art.coin(r.name, i <= d.rank.index ? '' : 'faded')}
               <span class="road-name"><b>${Utils.esc(r.name)}</b><small>${Utils.esc(r.blurb)}</small></span>
               <span class="road-lv">Lv ${r.min}</span></li>`).join('')}
           </ol>
@@ -3236,6 +3142,8 @@ const App = {
       if (el) el.onclick = () => Views.Transactions.openAdd();
     });
 
+    document.querySelectorAll('[data-scan]').forEach(el => { el.onclick = () => Scan.open(); });
+
     // Dashboard period toggle
     document.querySelectorAll('.period-btn[data-period]').forEach(btn => {
       btn.onclick = () => {
@@ -3341,6 +3249,12 @@ const App = {
     document.getElementById('btn-tx-prev').onclick = () => { State.txPage = Math.max(1,State.txPage-1); Views.Transactions.refresh(); };
     document.getElementById('btn-tx-next').onclick = () => { State.txPage++; Views.Transactions.refresh(); };
 
+    // Phones: the filters fold behind one button
+    document.getElementById('btn-tx-filters').onclick = e => {
+      const open = document.getElementById('tx-filter-bar').classList.toggle('open');
+      e.currentTarget.setAttribute('aria-expanded', String(open));
+    };
+
     // Clear filters
     document.getElementById('btn-tx-clear-filters').onclick = () => {
       State.txFilters = { search:'',categoryId:'',type:'',month:'',year:'',payment:'',dateStart:'',dateEnd:'' };
@@ -3358,7 +3272,7 @@ const App = {
     });
     document.getElementById('analytics-month').onchange = e => {
       const [y,m] = (e.target.value||'').split('-').map(Number);
-      if(y&&m){Views.Analytics._month=m;Views.Analytics._year=y;}
+      Views.Analytics._month = m || null; Views.Analytics._year = y || null;
       Views.Analytics._renderTab(Views.Analytics._activeTab);
     };
 
@@ -3505,7 +3419,7 @@ const App = {
 
       // Register service worker
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(()=>{});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(()=>{});
       }
     } catch(e) {
       console.error('PennyWise+ init error:', e);

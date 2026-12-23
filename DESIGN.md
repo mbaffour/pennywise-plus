@@ -58,6 +58,8 @@ bounces or throws confetti. Every element earns its place.
 
 - Desktop: 240px sidebar, content up to 1120px. Phone (≤768px): top bar with rank chip, bottom tab bar, dialogs as bottom sheets.
 - Home leads with the month: **Left to spend** (or net saved when there's no budget) beside the **player card**, then the four totals.
+- With a budget set, Home draws the month's running spend against an even pace to it.
+- A new install shows only the welcome and setup steps. On phones the top bar names the page, so the page does not repeat it, and transaction filters fold behind one button.
 - Lists are rows with hairlines inside one card.
 
 ## Icons
@@ -73,4 +75,28 @@ data and stay as they chose them.
 - XP rewards **the habit, never the money**: recording, tagging, planning, saving on purpose. Nothing scales with income, balance or spending, and every source has a daily cap.
 - A month only counts as "under budget" if it was tracked on at least 6 days, so not logging never looks like not spending.
 - Streaks forgive: a "Nothing to log today" check-in keeps a no-spend day lit, and every 7 days in a row saves a freeze (max 2).
+- The streak's flame has four stages by colour (1, 7, 30 and 100 days: `--flame-*`). It is a look, not a bonus, so no XP is tied to it.
+- Rewards names the single closest reward (`nextUp()` in `gamify.js`), so there is always one clear next step.
 - Celebrations are a plain card with a short chime and a light buzz, once per level or award tier. Sound and vibration can be turned off, and so can the whole layer.
+
+## Receipts
+
+- Nothing read from a photo is saved until the person has checked it. The receipt's total wins over the lines, and any difference is shown.
+- `gamify.js`, `icons.js`, `receipt.js`, `receipt.css` and `vendor/ocr/` are the same in PennyWise+ Finance. Change both together.
+
+## Charts
+
+`charts.js` and `charts.css` draw every chart with HTML and SVG. The same two files ship in PennyWise+ and PennyWise+ Finance: change both together.
+
+- **One colour per meaning.** Income is blue, spending amber, money kept green, a shortfall red. Income and spending are not green and red, because many people cannot tell those apart.
+- **Lengths before slices.** Ranked bars in one colour for "which is biggest". A ring only for shares of one total, with five parts at most and the rest as "Other".
+- **Every chart can be read.** Point, tap or use the arrow keys. The figure above the chart changes, and a table is there for screen readers.
+- **Movement shows change.** Bars go from the old value to the new one, and a number rolls only when it changed. Nothing loops, and reduced motion turns it all off.
+- No gradients, glow, 3D or second y-axis.
+
+## 3D art
+
+- 3D is for rewards only: rank coins and earned medals. Charts, buttons and icons stay flat.
+- Rendered in Blender by `tools/art/`. Transparent, no shadow, and readable in light and dark.
+- A spin plays once, on a new rank or level or when the coin is pressed, and lands on the still image. With reduced motion, or if the frames cannot load, only the still shows.
+- Locked ranks show a faded coin; locked awards stay a flat ring.

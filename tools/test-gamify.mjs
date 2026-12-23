@@ -99,6 +99,18 @@ test('titles: ranks and silver+ tiers', () => {
   assert.equal(G.titleFor('<script>'), null);
 });
 
+test('flame stages follow the current streak', () => {
+  assert.deepEqual([0, 6, 7, 29, 30, 99, 100].map((n) => G.flameFor(n).id), ['kindled', 'kindled', 'roaring', 'roaring', 'blue', 'blue', 'eternal']);
+  assert.equal(G.flameFor(100).next, null);
+});
+
+test('closest reward is the one with the most progress, and names its title', () => {
+  const r = G.compute(snap({ transactions: Array.from({ length: 95 }, () => tx('2026-12-20')) }));
+  assert.equal(r.nextUp.name, 'Silver Bookkeeper');
+  assert.equal(r.nextUp.left, 5);
+  assert.equal(r.nextUp.title, 'Record Keeper');
+});
+
 test('a realistic month lands in the expected levels', () => {
   const t = [];
   for (let i = 1; i <= 28; i++) {

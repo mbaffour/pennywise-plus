@@ -71,6 +71,35 @@ const Gamify = (() => {
     return { ...RANKS[i], index: i, next: RANKS[i + 1] || null };
   }
 
+  // ── FLAME ─────────────────────────────────────────────────────────
+  // The day streak's flame changes as it grows, so there is something to look
+  // forward to between milestones. Colour only: no XP is tied to a stage.
+  const FLAMES = [
+    { min: 0,   id: 'kindled', name: 'Kindled' },
+    { min: 7,   id: 'roaring', name: 'Roaring' },
+    { min: 30,  id: 'blue',    name: 'Blue flame' },
+    { min: 100, id: 'eternal', name: 'Eternal' },
+  ];
+  function flameFor(days) {
+    let i = 0;
+    FLAMES.forEach((f, k) => { if (days >= f.min) i = k; });
+    return { ...FLAMES[i], index: i, next: FLAMES[i + 1] || null };
+  }
+
+  // The one thing closest to done: the next award tier or flame stage.
+  function nextUp(badges, daily) {
+    const list = badges.filter((b) => b.next).map((b) => ({
+      kind: 'badge', icon: b.icon, tier: b.tier, name: `${TIERS[b.tier]} ${b.name}`, pct: b.pct,
+      left: b.next - b.value, have: b.value, need: b.next, unit: b.unit, title: BADGE_TITLES[b.id]?.[b.tier - 1] || null,
+    }));
+    const flame = flameFor(daily.current);
+    if (daily.current > 0 && flame.next) {
+      list.push({ kind: 'flame', icon: 'flame', flame: flame.next.id, name: flame.next.name, pct: (daily.current - flame.min) / (flame.next.min - flame.min),
+        left: flame.next.min - daily.current, have: daily.current, need: flame.next.min, unit: 'day streak', title: null });
+    }
+    return list.sort((a, b) => b.pct - a.pct || a.left - b.left)[0] || null;
+  }
+
   // ── XP RULES ──────────────────────────────────────────────────────
   // [xp each, max per day]. The caps are what make it un-farmable.
   const XP = {
@@ -392,6 +421,7 @@ const Gamify = (() => {
 
     return {
       xp, ...lv, rank, ledger, daily, weekly, quests, badges, titles, week, today,
+      flame: flameFor(daily.current), nextUp: nextUp(badges, daily),
       totals: values, todayDone: daily.todayDone, checkedInToday: !!days.get(today)?.checkin,
       hasActivity: litKeys.length > 0,
     };
@@ -414,8 +444,8 @@ const Gamify = (() => {
   ];
 
   return {
-    compute, levelFor, xpForLevel, rankFor, questsFor, titleFor, isLit,
-    RANKS, BADGES, TIERS, QUESTS, XP, RULES_TEXT, TITLE_ID_RE, MIN_TRACKED_DAYS,
+    compute, levelFor, xpForLevel, rankFor, questsFor, titleFor, flameFor, isLit,
+    RANKS, BADGES, TIERS, FLAMES, QUESTS, XP, RULES_TEXT, TITLE_ID_RE, MIN_TRACKED_DAYS,
     _util: { dayOf, addDays, weekOf, keyOf },
   };
 })();
