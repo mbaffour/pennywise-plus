@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="receipt.css">
 <link rel="stylesheet" href="./charts.css">
 <link rel="stylesheet" href="./art.css">
+<link rel="stylesheet" href="./fun.css">
 </head>
 <body>
 
@@ -195,6 +196,7 @@
             </div>
             <button class="btn-icon" id="btn-dash-prev" aria-label="Previous period"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
             <button class="btn-icon" id="btn-dash-next" aria-label="Next period"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            <button class="btn btn-secondary story-btn" id="btn-dash-story"><img src="./art/page-story.webp" alt="" width="26" height="26"> Story</button>
             <button class="btn btn-primary" id="btn-dash-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add</button>
           </div>
         </div>
@@ -366,11 +368,13 @@
          ============================================================ -->
     <section class="view" id="view-transactions" aria-label="Transactions">
       <div class="view-body">
-        <div class="view-header">
-          <div>
+        <div class="view-header banner" data-page="transactions">
+          <div class="banner-words">
             <div class="view-title">Transactions</div>
+            <h2 class="banner-line" id="line-transactions">Every penny, in one place</h2>
             <div class="view-subtitle" id="tx-count-label">0 transactions</div>
           </div>
+          <img class="banner-art" src="./art/page-bag.webp" alt="" width="320" height="320">
           <div class="view-actions">
             <button class="btn btn-secondary btn-sm" id="btn-tx-export-csv"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> CSV</button>
             <button class="btn btn-primary" id="btn-tx-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add</button>
@@ -463,12 +467,12 @@
         </div>
 
         <!-- Overall Budget Gauge -->
-        <div class="budget-overall" id="budget-overall-wrap">
+        <div class="budget-overall hero-card" id="budget-overall-wrap" data-mood="good">
           <div class="budget-gauge-wrap">
-            <div id="budget-gauge"></div>
+            <img class="hero-jar" id="budget-jar" src="./art/jar-10.webp" alt="" width="310" height="360">
           </div>
           <div class="budget-overall-stats">
-            <div class="budget-overall-title">Overall monthly budget</div>
+            <div class="budget-overall-title" id="budget-line">Set a budget and the jar fills up</div>
             <div class="budget-overall-row">
               <div class="budget-overall-item">
                 <span class="budget-overall-item-label">Budgeted</span>
@@ -492,7 +496,7 @@
 
         <!-- Category Budgets -->
         <div class="card-header" style="margin-bottom:16px">
-          <span class="label-caps">Category budgets</span>
+          <h2 class="card-title">Envelopes</h2>
           <button class="btn btn-secondary btn-sm" id="btn-add-budget"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Category budget</button>
         </div>
         <div class="budget-list" id="budget-list">
@@ -511,17 +515,21 @@
          ============================================================ -->
     <section class="view" id="view-analytics" aria-label="Analytics">
       <div class="view-body">
-        <div class="view-header">
-          <div>
+        <div class="view-header banner" data-page="analytics">
+          <div class="banner-words">
             <div class="view-title">Analytics</div>
-            <div class="view-subtitle">Visualize your financial patterns</div>
+            <h2 class="banner-line" id="line-analytics">Your money, in pictures</h2>
+            <div class="view-subtitle" id="analytics-sub">Where it goes, when, and on what</div>
           </div>
+          <img class="banner-art" src="./art/page-lens.webp" alt="" width="320" height="320">
           <div class="view-actions">
             <select class="filter-select" id="analytics-month" aria-label="Analytics period">
               <option value="">Last 6 months</option>
             </select>
           </div>
         </div>
+
+        <div class="facts" id="facts"></div>
 
         <!-- Tab Bar -->
         <div class="tab-bar" role="tablist">
@@ -645,11 +653,13 @@
          ============================================================ -->
     <section class="view" id="view-goals" aria-label="Savings goals">
       <div class="view-body">
-        <div class="view-header">
-          <div>
+        <div class="view-header banner" data-page="goals">
+          <div class="banner-words">
             <div class="view-title">Goals</div>
-            <div class="view-subtitle">Track your savings targets</div>
+            <h2 class="banner-line" id="line-goals">What are you saving for?</h2>
+            <div class="view-subtitle" id="goals-sub">Track your savings targets</div>
           </div>
+          <img class="banner-art" src="./art/page-pig.webp" alt="" width="320" height="320">
           <div class="view-actions">
             <button class="btn btn-primary" id="btn-add-goal"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> New goal</button>
           </div>
@@ -671,20 +681,22 @@
          ============================================================ -->
     <section class="view" id="view-rules" aria-label="Auto-categorization rules">
       <div class="view-body">
-        <div class="view-header">
-          <div>
+        <div class="view-header banner" data-page="rules">
+          <div class="banner-words">
             <div class="view-title">Rules</div>
-            <div class="view-subtitle">Match merchants to categories automatically</div>
+            <h2 class="banner-line" id="line-rules">Teach it once, never sort again</h2>
+            <div class="view-subtitle">Matches the places you buy from to a category</div>
           </div>
+          <img class="banner-art" src="./art/page-wand.webp" alt="" width="320" height="320">
           <div class="view-actions">
             <button class="btn btn-secondary btn-sm" id="btn-test-rules">Test all rules</button>
             <button class="btn btn-primary" id="btn-add-rule"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add rule</button>
           </div>
         </div>
 
-        <div class="card" style="margin-bottom:16px;padding:12px 16px">
-          <div style="font-size:var(--text-xs);color:var(--text-muted)">
-            Rules apply when adding transactions manually or importing CSV. Patterns support plain text (contains match) or <code>/regex/</code>.
+        <div class="rules-hint">
+          <div>
+            Rules work when you add or import. Write part of the name, or a <code>/pattern/</code>.
             <span style="color:var(--text-secondary)">Example: <code>Whole Foods</code> or <code>/spotify|netflix/i</code></span>
           </div>
         </div>
@@ -710,11 +722,13 @@
          ============================================================ -->
     <section class="view" id="view-import-export" aria-label="Import and export data">
       <div class="view-body">
-        <div class="view-header">
-          <div>
+        <div class="view-header banner" data-page="import">
+          <div class="banner-words">
             <div class="view-title">Import and export</div>
+            <h2 class="banner-line" id="line-import">Bring it in, or take it with you</h2>
             <div class="view-subtitle">Bring in bank data or back up your records</div>
           </div>
+          <img class="banner-art" src="./art/page-box.webp" alt="" width="320" height="320">
         </div>
 
         <div class="import-export-grid">
@@ -888,13 +902,15 @@
          ============================================================ -->
     <section class="view" id="view-reports" aria-label="Reports">
       <div class="view-body">
-        <div class="view-header">
-          <div>
+        <div class="view-header banner" data-page="reports">
+          <div class="banner-words">
             <div class="view-title">Reports</div>
-            <div class="view-subtitle">Generate printable financial summaries</div>
+            <h2 class="banner-line" id="line-reports">Your month, as a story</h2>
+            <div class="view-subtitle">Tap through it, or print the full report</div>
           </div>
+          <img class="banner-art" src="./art/page-story.webp" alt="" width="320" height="320">
           <div class="view-actions">
-            <button class="btn btn-primary" id="btn-print-report"><svg class="i" aria-hidden="true"><use href="#i-printer"/></svg> Print or save PDF</button>
+            <button class="btn btn-primary" id="btn-story"><svg class="i" aria-hidden="true"><use href="#i-sparkles"/></svg> Play the story</button>
           </div>
         </div>
 
@@ -922,15 +938,16 @@
               <input type="date" class="form-input" id="report-date-to" style="width:160px">
             </div>
           </div>
-          <button class="btn btn-secondary btn-sm" style="margin-top:22px" id="btn-generate-report">Generate</button>
+          <button class="btn btn-secondary btn-sm" style="margin-top:22px" id="btn-generate-report">Make the report</button>
+          <button class="btn btn-secondary btn-sm hidden" style="margin-top:22px" id="btn-print-report"><svg class="i" aria-hidden="true"><use href="#i-printer"/></svg> Print or save PDF</button>
         </div>
 
         <!-- Report Preview -->
         <div class="report-preview" id="report-preview">
           <div class="empty-state">
             <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg></div>
-            <div class="empty-state-title">Select a period and generate</div>
-            <div class="empty-state-text">Choose a report type above and click Generate to create a printable report.</div>
+            <div class="empty-state-title">Want it on paper?</div>
+            <div class="empty-state-text">Pick a type and a period, then make a report you can print or save as a PDF.</div>
           </div>
         </div>
       </div>
@@ -962,15 +979,20 @@
 
     <section class="view" id="view-settings" aria-label="Settings">
       <div class="view-body">
-        <div class="view-header">
-          <div class="view-title">Settings</div>
+        <div class="view-header banner" data-page="settings">
+          <div class="banner-words">
+            <div class="view-title">Settings</div>
+            <h2 class="banner-line" id="line-settings">Make it yours</h2>
+            <div class="view-subtitle">Colours, sounds and the way it counts</div>
+          </div>
+          <img class="banner-art" src="./art/page-gear.webp" alt="" width="320" height="320">
         </div>
 
         <div class="settings-sections">
 
           <!-- Appearance -->
           <div class="settings-section">
-            <div class="settings-section-header">Appearance</div>
+            <div class="settings-section-header"><span class="stat-icon" style="--tone:#b794f6"><svg class="i" aria-hidden="true"><use href="#i-sun-moon"/></svg></span>Appearance</div>
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">Theme</div>
@@ -999,7 +1021,7 @@
 
           <!-- Preferences -->
           <div class="settings-section">
-            <div class="settings-section-header">Preferences</div>
+            <div class="settings-section-header"><span class="stat-icon" style="--tone:#62a9ec"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg></span>Preferences</div>
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">Currency</div>
@@ -1042,7 +1064,7 @@
 
           <!-- Rewards -->
           <div class="settings-section">
-            <div class="settings-section-header">Rewards</div>
+            <div class="settings-section-header"><span class="stat-icon" style="--tone:#f5a623"><svg class="i" aria-hidden="true"><use href="#i-trophy"/></svg></span>Rewards</div>
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">Rank, streaks and quests</div>
@@ -1069,6 +1091,13 @@
             </div>
             <div class="settings-row">
               <div>
+                <div class="settings-row-label">Coins</div>
+                <div class="settings-row-desc">Coins fly when you save an entry, reach a goal or rank up</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="settings-gamify-coins"><span class="switch-track" aria-hidden="true"></span><span class="sr-only">Coins</span></label>
+            </div>
+            <div class="settings-row">
+              <div>
                 <div class="settings-row-label">Vibration</div>
                 <div class="settings-row-desc">A light buzz with each celebration, on phones that support it</div>
               </div>
@@ -1087,7 +1116,7 @@
 
           <!-- About -->
           <div class="settings-section">
-            <div class="settings-section-header">About</div>
+            <div class="settings-section-header"><span class="stat-icon" style="--tone:#3ec488"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg></span>About</div>
             <div class="settings-row">
               <div>
                 <div class="settings-row-label">PennyWise+</div>
@@ -1127,50 +1156,51 @@
 <div class="modal-backdrop" id="modal-tx-backdrop" aria-hidden="true">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-tx-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-tx-title">Add transaction</span>
+      <span class="modal-title" id="modal-tx-title">Add an entry</span>
       <button class="btn-icon modal-close" data-modal="tx" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body" id="modal-tx-body">
       <button class="btn btn-secondary" type="button" data-scan id="btn-tx-scan"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> Fill in from a receipt photo</button>
       <div class="hidden" id="tx-items"></div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label" for="tx-date">Date</label>
-          <input type="date" class="form-input" id="tx-date" required>
-          <div class="form-error hidden" id="tx-date-error"></div>
-        </div>
-        <div class="form-group">
+      <div class="form-group">
           <label class="form-label">Type</label>
           <div class="type-toggle">
             <button class="type-toggle-btn active-expense" data-tx-type="expense" id="tx-type-expense">Expense</button>
             <button class="type-toggle-btn" data-tx-type="income" id="tx-type-income">Income</button>
           </div>
         </div>
-      </div>
 
       <div class="form-group">
         <label class="form-label" for="tx-amount">Amount</label>
-        <input type="number" class="form-input" id="tx-amount" placeholder="0.00" min="0" step="0.01" required>
+        <input type="number" class="form-input amount-big" id="tx-amount" inputmode="decimal" placeholder="0.00" min="0" step="0.01" required>
         <div class="form-error hidden" id="tx-amount-error"></div>
       </div>
 
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label" for="tx-category">Category</label>
-          <select class="form-select" id="tx-category"></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="tx-subcategory">Subcategory (optional)</label>
-          <input type="text" class="form-input" id="tx-subcategory" placeholder="e.g. Groceries">
-        </div>
+      <div class="form-group">
+        <span class="form-label" id="tx-pick-label">What was it for?</span>
+        <div class="picks" id="tx-picks" role="group" aria-labelledby="tx-pick-label"></div>
+        <select class="picks-select" id="tx-category" tabindex="-1" aria-hidden="true"></select>
       </div>
 
-      <div class="form-group autocomplete-wrap">
+      <div class="form-row">
+        <div class="form-group autocomplete-wrap">
         <label class="form-label" for="tx-vendor">Merchant</label>
         <input type="text" class="form-input" id="tx-vendor" placeholder="e.g. Whole Foods" autocomplete="off">
         <div class="autocomplete-list" id="vendor-autocomplete"></div>
       </div>
+        <div class="form-group">
+          <label class="form-label" for="tx-date">Date</label>
+          <input type="date" class="form-input" id="tx-date" required>
+          <div class="form-error hidden" id="tx-date-error"></div>
+        </div>
+      </div>
 
+      <details class="more-details" id="tx-more">
+      <summary>More details <small>payment, tags, notes, repeat</small></summary>
+      <div class="form-group">
+          <label class="form-label" for="tx-subcategory">Subcategory (optional)</label>
+          <input type="text" class="form-input" id="tx-subcategory" placeholder="e.g. Groceries">
+        </div>
       <div class="form-group">
         <label class="form-label" for="tx-payment">Payment method</label>
         <select class="form-select" id="tx-payment">
@@ -1235,6 +1265,7 @@
           <img class="receipt-preview hidden" id="tx-receipt-preview" alt="Receipt preview">
         </div>
       </div>
+      </details>
     </div>
     <div class="modal-footer">
       <div class="modal-footer-left">
@@ -1330,7 +1361,8 @@
     <div class="modal-body">
       <div class="form-group">
         <label class="form-label" for="contribute-amount">Amount</label>
-        <input type="number" class="form-input" id="contribute-amount" placeholder="0.00" min="0" step="0.01">
+        <input type="number" class="form-input amount-big" id="contribute-amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
+        <div class="quick-amounts" id="contribute-quick"></div>
       </div>
     </div>
     <div class="modal-footer">
@@ -1448,6 +1480,15 @@
 
 <!-- Toast Container -->
 <!-- Celebration: a plain card, shown once per level or award -->
+<!-- The month story -->
+<div class="modal-backdrop story-backdrop" id="modal-story-backdrop" aria-hidden="true">
+  <div class="story" id="story" role="dialog" aria-modal="true" aria-label="Your month as a story">
+    <div class="story-top"><div class="story-bars" id="story-bars" aria-hidden="true"></div><button type="button" class="story-close" id="story-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="story-card" id="story-card" aria-live="polite"></div>
+    <div class="story-foot"><button type="button" class="btn" id="story-prev">Back</button><span id="story-count"></span><button type="button" class="btn" id="story-next">Next</button></div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="modal-celebrate-backdrop" aria-hidden="true">
   <div class="modal modal-sm celebrate" role="dialog" aria-modal="true" aria-labelledby="celebrate-title">
     <div class="celebrate-art" id="celebrate-art"></div>
@@ -1473,6 +1514,7 @@
 <script src="finance-import.js"></script>
 <script src="art.js"></script>
 <script src="receipt.js"></script>
+<script src="fun.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

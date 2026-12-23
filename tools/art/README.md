@@ -20,6 +20,7 @@ v/bin/python pack.py out ../../art coins
 `.art-spin` in `art.css` to match: the width is N x 100% and the steps are N - 1.
 Colours, metals and emblems are the tables at the top of `render.py`.
 
+The page objects are `props.py` (`python props.py props`, under a minute). Save each as `art/page-NAME.webp` (quality 86).
 The jar on PennyWise+ Home is `jar.py` (`python jar.py jars`, about four minutes on four cores). Save each
 PNG it writes as `art/jar-N.webp` (quality 84).
 

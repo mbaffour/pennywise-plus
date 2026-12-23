@@ -595,6 +595,17 @@ const Transactions = {
 
 // ═══ 7. BUDGETS ══════════════════════════════════════════════════════
 const Budgets = {
+  // The picture of a jar this full. Only an empty one is empty, and only a full one is full.
+  jar(share) { return `./art/jar-${share <= 0 ? 0 : share >= 1 ? 10 : Utils.clamp(Math.round(share * 10), 1, 9)}.webp`; },
+
+  // How a month stands against its plan: the colour of the card, and how full the jar is.
+  mood(ov, m, y) {
+    const now = new Date(), isCurrent = m === now.getMonth() + 1 && y === now.getFullYear(), left = ov.budgeted - ov.spent;
+    const warnAt = State.getSetting('budgetWarnAt', CONFIG.DEFAULT_WARN_PCT);
+    const gone = isCurrent ? (now.getDate() - 1 + now.getHours() / 24) / Utils.daysInMonth(m, y) * 100 : 100, onPace = ov.pct <= gone + 2;
+    return { mood: left < 0 ? 'over' : isCurrent && (!onPace || (ov.pct >= warnAt && ov.pct > gone)) ? 'close' : 'good', onPace, isCurrent, jar: left / ov.budgeted };
+  },
+
   async getForMonth(month, year) {
     const ym = `${year}-${String(month).padStart(2,'0')}`;
     return DB.getByIndex('budgets', 'yearMonth', ym);
@@ -1317,6 +1328,7 @@ const QuickEntry = {
     confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} to ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
     confirm.classList.add('show');
     setTimeout(() => confirm.classList.remove('show'), 4000);
+    Fun.flip();
     await Views.Dashboard.refresh();
     return id;
   },
@@ -1653,7 +1665,7 @@ const Rank = {
     clearTimeout(this._popT); this._popT = setTimeout(() => el.classList.remove('show'), 1900);
   },
 
-  // ── Celebrations: a plain card, a chime and a buzz. No confetti. ──
+  // ── Celebrations: a card, a chime and a buzz, and coins for the big ones. ──
   celebrate(items) {
     this._queue.push(...items);
     if (!document.getElementById('modal-celebrate-backdrop').classList.contains('open')) this._next();
@@ -1692,6 +1704,8 @@ const Rank = {
     $('btn-celebrate-next').onclick = () => this._next();
     UI.openModal('celebrate');
     Art.spin($('celebrate-art').querySelector('.art-spin'));
+    // Coins fall for the big ones: a new rank, a gold award or better, a new flame
+    if (item.rankUp || item.kind === 'flame' || item.badge?.tier >= 3) Fun.rain();
     $('btn-celebrate-next').focus();
     this.chime(item.kind === 'level' ? 3 : 2);
     this.buzz();
@@ -1971,7 +1985,7 @@ const Views = {
       card.dataset.mood = mood;
       jar.hidden = share === null;
       if (share === null) return;
-      const level = share <= 0 ? 0 : Utils.clamp(Math.round(share * 10), 1, 10), src = `./art/jar-${level}.webp`;
+      const src = Budgets.jar(share);
       if (jar.getAttribute('src') !== src) { jar.src = src; jar.classList.remove('settle'); void jar.offsetWidth; jar.classList.add('settle'); }
     },
 
@@ -2051,9 +2065,8 @@ const Views = {
         Viz.count('hero-amount', 'left-' + m + y, Math.abs(left), Utils.money);
         $('hero-amount').classList.toggle('negative', left < 0);
         $('hero-meta').textContent = `${Utils.fmt(ov.spent)} of ${Utils.fmt(ov.budgeted)} spent`;
-        const warnAt = State.getSetting('budgetWarnAt', CONFIG.DEFAULT_WARN_PCT);
-        const gone = isCurrent ? (now.getDate() - 1 + now.getHours() / 24) / dim * 100 : 100, onPace = ov.pct <= gone + 2;
-        this._mood(left < 0 ? 'over' : isCurrent && (!onPace || (ov.pct >= warnAt && ov.pct > gone)) ? 'close' : 'good', left / ov.budgeted);
+        const { mood, onPace, jar } = Budgets.mood(ov, m, y);
+        this._mood(mood, jar);
         if (isCurrent && left > 0) {
           const perDay = left / Math.max(1, daysLeft);
           const pace = onPace ? `${Icon('circle-check')} On pace` : `${Icon('triangle-alert')} Ahead of pace`;
@@ -2143,6 +2156,7 @@ const Views = {
       let txs = await Transactions.getFiltered();
       txs = this._sort(txs);
       const total = txs.length;
+      Fun.headline('transactions');
       const page  = State.txPage;
       const start = (page-1) * CONFIG.PAGE_SIZE;
       const slice = txs.slice(start, start + CONFIG.PAGE_SIZE);
@@ -2164,8 +2178,8 @@ const Views = {
         const receipt = t.receiptData ? `<span class="receipt-icon" title="View receipt" data-id="${t.id}">${Icon('receipt')}</span>` : '';
         return `<tr>
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
-          <td><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor)||'<em style="color:var(--text-muted)">—</em>'}</span>${receipt}</td>
-          <td><span class="badge" style="background:${cat.color}22;color:${cat.color}">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></td>
+          <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor)||'<em style="color:var(--text-muted)">—</em>'}</span>${receipt}</td>
+          <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span></td>
           <td class="amount-cell ${t.type}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
           <td>${t.needsWants?`<span class="badge badge-${t.needsWants}">${t.needsWants}</span>`:''} ${t.recurring?`<span class="badge badge-recurring" title="Recurring">${Icon('repeat')}</span>`:''} ${tags}</td>
@@ -2181,13 +2195,17 @@ const Views = {
 
       // Mobile cards
       const cardList = document.getElementById('tx-card-list');
-      cardList.innerHTML = slice.map(t => {
+      // Sorted by date, the list is told day by day
+      const byDay = State.txSort.col === 'date', dayOut = {};
+      if (byDay) txs.forEach(t => { if (t.type === 'expense') dayOut[t.date] = (dayOut[t.date] || 0) + t.amount; });
+      cardList.innerHTML = slice.map((t, i) => {
         const cat = State.getCat(t.categoryId);
-        return `<div class="tx-card" data-id="${t.id}">
-          <div class="tx-card-icon" style="background:${cat.color}22">${Utils.esc(cat.icon)}</div>
+        const day = byDay && slice[i-1]?.date !== t.date ? `<div class="tx-day"><b>${Utils.fmtRelative(t.date)}</b><span>${dayOut[t.date] ? `${Utils.fmt(dayOut[t.date])} out` : ''}</span></div>` : '';
+        return `${day}<div class="tx-card" data-id="${t.id}">
+          <div class="tx-card-icon" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
             <div class="tx-card-vendor">${Utils.esc(t.vendor||'Unnamed')}</div>
-            <div class="tx-card-meta">${Utils.fmtDate(t.date,'short')} · ${Utils.esc(cat.name)}</div>
+            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.esc(cat.name)}</div>
           </div>
           <div class="tx-card-amount ${t.type}">${this._fmtAmt(t)}</div>
           <button class="btn-icon" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
@@ -2267,7 +2285,7 @@ const Views = {
     },
 
     _openModal(tx) {
-      document.getElementById('modal-tx-title').textContent = tx ? 'Edit Transaction' : 'Add Transaction';
+      document.getElementById('modal-tx-title').textContent = tx ? 'Edit entry' : 'Add an entry';
       document.getElementById('btn-tx-delete').classList.toggle('hidden', !tx);
 
       document.getElementById('tx-date').value = tx?.date || Utils.today();
@@ -2280,6 +2298,8 @@ const Views = {
       document.getElementById('tx-recurring-interval').value = tx?.recurringInterval || 'monthly';
 
       UI.populateCatSelect(document.getElementById('tx-category'), tx?.categoryId);
+      Fun.picker(document.getElementById('tx-category'), document.getElementById('tx-picks'));
+      document.getElementById('tx-more').open = !!tx && !!(tx.subcategory || tx.notes || tx.tags?.length || tx.needsWants || tx.fixedVariable || tx.recurring || tx.receiptData);
       document.getElementById('tx-payment').value = tx?.paymentMethod || 'card';
 
       // Type toggle
@@ -2357,7 +2377,7 @@ const Views = {
       else await Transactions.add(data);
 
       UI.closeModal('tx');
-      UI.toast(State.editingTxId ? 'Transaction updated' : 'Transaction added','success');
+      UI.toast(State.editingTxId ? 'Entry updated' : await Fun.saved(data),'success');
       await this.refresh();
       await Views.Dashboard.refresh();
     },
@@ -2386,9 +2406,12 @@ const Views = {
       document.getElementById('budget-days-left').textContent       = m === now.getMonth()+1 && y === now.getFullYear() ? Utils.daysLeftInMonth() + 1 : '—';
       document.getElementById('btn-budget-overall').textContent     = overall.set ? 'Edit overall budget' : 'Set overall budget';
 
-      document.getElementById('budget-gauge').innerHTML = overall.set
-        ? Charts.ring(116, overall.pct, `var(${overall.pct>=100?'--danger':overall.pct>=80?'--warning':'--accent'})`)
-        : Charts.ring(116, 0, '', '—');
+      const st = overall.set ? Budgets.mood(overall, m, y) : { mood: 'calm', jar: 0 };
+      document.getElementById('budget-overall-wrap').dataset.mood = st.mood;
+      document.getElementById('budget-jar').src = Budgets.jar(st.jar);
+      document.getElementById('budget-line').textContent = !overall.set ? 'Set a budget and the jar fills up'
+        : st.mood === 'over' ? 'The jar is empty' : !st.isCurrent ? (y * 12 + m > now.getFullYear() * 12 + now.getMonth() + 1 ? 'A full jar, ready to go' : 'You finished with coins to spare')
+        : st.mood === 'close' ? 'Going a little fast' : 'Right on pace';
 
       const list = document.getElementById('budget-list');
       if (!progress.length) {
@@ -2397,23 +2420,13 @@ const Views = {
       }
 
       list.innerHTML = progress.map(b => {
-        const cat = State.getCat(b.categoryId);
-        const pct = Utils.clamp(b.pct,0,100);
-        const fillClass = b.status==='over'?'danger':b.status==='warning'?'warning':'';
-        const statusText = b.status==='over'?`Over by ${Utils.fmt(b.spent-b.amount)}`:b.status==='warning'?`${pct.toFixed(0)}% used`:`${Utils.fmt(b.remaining)} remaining`;
-        return `<div class="budget-row">
-          <div class="budget-row-header">
-            <div class="budget-cat-icon" style="background:${cat.color}22">${Utils.esc(cat.icon)}</div>
-            <div class="budget-cat-name">${Utils.esc(cat.name)}</div>
-            <button class="btn-icon btn-sm" data-budget-id="${b.id}" data-budget-catid="${b.categoryId}" onclick="Views.Budget._openBudgetModal(${b.categoryId},${b.amount})" aria-label="Edit">${Icon('pencil')}</button>
-          </div>
-          <div class="budget-row-amounts">
-            <span><span class="budget-amount-spent">${Utils.fmt(b.spent)}</span> / ${Utils.fmt(b.amount)}</span>
-            <span>${pct.toFixed(0)}%</span>
-          </div>
-          <div class="progress-bar-wrap"><div class="progress-bar-fill ${fillClass}" style="width:${pct}%"></div></div>
-          <span class="budget-status ${b.status}">${statusText}</span>
-        </div>`;
+        const cat = State.getCat(b.categoryId), over = b.status === 'over';
+        return `<button type="button" class="envelope ${b.status}" style="--cat:${Fun.tint(cat.color)};--used:${Utils.clamp(b.pct,0,100).toFixed(1)}%" onclick="Views.Budget._openBudgetModal(${b.categoryId},${b.amount})" aria-label="${Utils.esc(cat.name)}: ${Utils.fmt(b.spent)} of ${Utils.fmt(b.amount)} spent. Edit">
+          <span class="envelope-top"><span class="cat-emoji" aria-hidden="true">${Utils.esc(cat.icon)}</span><span>${Utils.esc(cat.name)}</span><small>${Math.round(b.pct)}%</small></span>
+          <b>${over ? `${Utils.fmt(b.spent - b.amount)} over` : b.remaining > 0 ? `${Utils.fmt(b.remaining)} left` : 'All used'}</b>
+          <span class="cat-share"><i style="width:${Utils.clamp(b.pct,0,100).toFixed(1)}%"></i></span>
+          <small>${Utils.fmt(b.spent)} of ${Utils.fmt(b.amount)}${b.status === 'warning' ? ' · nearly there' : ''}</small>
+        </button>`;
       }).join('');
     },
 
@@ -2489,6 +2502,10 @@ const Views = {
       document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id===`tab-${tab}`));
 
       const m = this._month, y = this._year;
+
+      Fun.headline('analytics');
+      document.getElementById('facts').classList.toggle('hidden', tab==='trends' || tab==='calendar');
+      await Fun.tiles(document.getElementById('facts'), m, y);
 
       if (tab==='spending') await this._renderSpending(m,y);
       if (tab==='trends')   await this._renderTrends();
@@ -2582,30 +2599,25 @@ const Views = {
     async refresh() {
       const goals = await Goals.getAll();
       const grid  = document.getElementById('goals-grid');
+      Fun.headline('goals');
       if (!goals.length) {
-        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-state-icon">${Icon('target')}</div><div class="empty-state-title">No goals set</div><div class="empty-state-text">Create savings goals and track your progress.</div><button class="btn btn-primary" onclick="Views.Goals._openGoalModal()">+ Create First Goal</button></div>`;
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><img class="empty-art jar" src="./art/jar-0.webp" alt="" width="310" height="360"><div class="empty-state-title">No goals set</div><div class="empty-state-text">Create savings goals and track your progress.</div><button class="btn btn-primary" onclick="Views.Goals._openGoalModal()">+ Create First Goal</button></div>`;
         return;
       }
       grid.innerHTML = goals.map(g => {
-        const { pct, remaining, monthsLeft, onTrack } = Goals.calcProgress(g);
-        const projected = Goals.projectedDate(g);
-        const ringHtml = Charts.ring(64, pct, g.color||'#5b9bd5');
-        return `<div class="goal-card">
-          <div class="goal-card-header">
-            <div class="goal-ring-wrap">${ringHtml}</div>
-            <div>
-              <div class="goal-name">${Utils.esc(g.name)}</div>
-              <div class="goal-target">${Utils.fmt(g.currentAmount)} of ${Utils.fmt(g.targetAmount)}</div>
-            </div>
+        const { pct, remaining, onTrack } = Goals.calcProgress(g), done = remaining <= 0, projected = !done && Goals.projectedDate(g);
+        const when = done ? 'You did it' : g.deadline ? `${onTrack ? 'On track' : 'A bit behind'} for ${Utils.fmtDate(g.deadline,'short')}` : projected ? `Full by ${projected}` : 'Add a monthly amount to see when it fills';
+        return `<div class="goal-card${done ? ' done' : ''}" style="--cat:${Fun.tint(g.color)}">
+          <div class="goal-words">
+            <div class="goal-name">${Utils.esc(g.name)}</div>
+            <div class="goal-pct">${done ? 'Reached' : `${Math.floor(pct)}%`}</div>
+            <div class="goal-target">${done ? Utils.fmt(g.targetAmount) : `${Utils.fmt(g.currentAmount)} of ${Utils.fmt(g.targetAmount)}`}</div>
+            <div class="goal-when">${done ? '' : `${Utils.fmt(remaining)} to go. `}${when}</div>
           </div>
-          <div class="goal-amounts">
-            <div><div class="goal-current">${Utils.fmt(g.currentAmount)}</div><div class="goal-target-amount">of ${Utils.fmt(g.targetAmount)}</div></div>
-            <div style="text-align:right"><div class="goal-deadline">${g.deadline?'By '+Utils.fmtDate(g.deadline,'short'):''}</div><div class="${onTrack?'goal-on-track':'goal-off-track'}">${pct>=100?'🎉 Complete!':onTrack?'On track':'Off track'}</div></div>
-          </div>
-          ${projected&&pct<100?`<div style="font-size:var(--text-xs);color:var(--text-muted)">Projected: ${projected}</div>`:''}
+          ${done ? Fun.art('cup', 'goal-jar') : `<img class="goal-jar" src="${Budgets.jar(pct / 100)}" alt="" width="310" height="360">`}
           <div class="goal-card-actions">
-            <button class="btn btn-secondary btn-sm" style="flex:1" onclick="Views.Goals._openContribute(${g.id})">+ Add</button>
-            <button class="btn btn-ghost btn-sm" onclick="Views.Goals._openGoalModal(${g.id})" aria-label="Edit">${Icon('pencil')}</button>
+            ${done ? '' : `<button class="btn btn-secondary" onclick="Views.Goals._openContribute(${g.id})">${Icon('coins')} Drop coins in</button>`}
+            <button class="btn btn-ghost" onclick="Views.Goals._openGoalModal(${g.id})" aria-label="Edit ${Utils.esc(g.name)}">${Icon('pencil')}${done ? ' Edit' : ''}</button>
           </div>
         </div>`;
       }).join('');
@@ -2654,15 +2666,25 @@ const Views = {
 
     _openContribute(id) {
       State.contributeGoalId = id;
-      document.getElementById('contribute-amount').value='';
+      const input = document.getElementById('contribute-amount'), quick = document.getElementById('contribute-quick');
+      input.value='';
+      DB.get('goals', id).then(g => {
+        const left = Math.round((g.targetAmount - (g.currentAmount || 0)) * 100) / 100;
+        quick.innerHTML = [5, 10, 25, 50, 100].filter(v => v < left).slice(0, 4).map(v => `<button type="button" data-v="${v}">${Utils.fmt(v).replace('.00','')}</button>`).join('') + (left > 0 ? `<button type="button" data-v="${left}">Fill it, ${Utils.fmt(left)}</button>` : '');
+        quick.onclick = e => { const b = e.target.closest('button'); if (b) input.value = b.dataset.v; };
+      });
       UI.openModal('contribute');
+      input.focus();
     },
 
     async saveContribution() {
       const amt = parseFloat(document.getElementById('contribute-amount').value);
       if (!amt || amt<=0) { UI.toast('Enter a valid amount','warning'); return; }
       await Goals.addContribution(State.contributeGoalId, amt);
-      UI.closeModal('contribute'); UI.toast(`Added ${Utils.fmt(amt)}!`,'success');
+      const g = await DB.get('goals', State.contributeGoalId), full = g && g.currentAmount >= g.targetAmount;
+      UI.closeModal('contribute');
+      UI.toast(full ? `${g.name} is full. You did it!` : `${Utils.fmt(amt)} in the ${g?.name || 'goal'} jar`, 'success', full ? 6000 : 3500);
+      if (full) { Fun.rain(); Rank.chime(3); } else Fun.flip();
       await this.refresh();
     },
   },
@@ -2674,24 +2696,21 @@ const Views = {
     async refresh() {
       const rules = await Rules.getAll();
       const list  = document.getElementById('rules-list');
+      Fun.headline('rules');
       if (!rules.length) {
-        list.innerHTML = `<div class="empty-state" style="padding:40px"><div class="empty-state-icon">${Icon('wand-sparkles')}</div><div class="empty-state-title">No rules</div><div class="empty-state-text">Add rules to auto-categorize transactions.</div></div>`;
+        list.innerHTML = `<div class="empty-state" style="padding:40px">${Fun.art('wand', 'empty-art')}<div class="empty-state-title">No rules</div><div class="empty-state-text">Add rules to auto-categorize transactions.</div></div>`;
         return;
       }
-      list.innerHTML = rules.map(r => {
-        const cat = State.getCat(r.categoryId);
-        return `<div class="rule-row ${r.isActive?'':'inactive'}">
-          <div class="rule-pattern">${Utils.esc(r.merchantPattern)}</div>
-          <div class="rule-arrow">${Icon('arrow-right')}</div>
-          <div class="rule-category"><span style="background:${cat.color}22;color:${cat.color};padding:2px 8px;border-radius:var(--radius-pill);font-size:var(--text-xs);white-space:nowrap">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></div>
+      const groups = new Map(); rules.forEach(r => { const k = r.categoryId; groups.set(k, [...(groups.get(k) || []), r]); });
+      list.innerHTML = [...groups].sort((a, b) => b[1].length - a[1].length).map(([id, own]) => { const cat = State.getCat(id); return `<section class="rule-group" style="--cat:${Fun.tint(cat.color)}">
+        <h3><span class="cat-emoji" aria-hidden="true">${Utils.esc(cat.icon)}</span>${Utils.esc(cat.name)}</h3>
+        ${own.map(r => `<div class="rule-row ${r.isActive?'':'inactive'}">
+          <button type="button" class="rule-pattern" onclick="Views.Rules._openEdit(${r.id})" aria-label="Edit the rule for ${Utils.esc(r.merchantPattern)}">${Utils.esc(r.merchantPattern)}</button>
           <label class="toggle-switch" title="${r.isActive?'Active':'Inactive'}">
-            <input type="checkbox" ${r.isActive?'checked':''} onchange="Rules.toggle(${r.id}).then(()=>Views.Rules.refresh())">
+            <input type="checkbox" ${r.isActive?'checked':''} aria-label="Use the rule for ${Utils.esc(r.merchantPattern)}" onchange="Rules.toggle(${r.id}).then(()=>Views.Rules.refresh())">
             <span class="toggle-slider"></span>
           </label>
-          <button class="btn-icon btn-sm" onclick="Views.Rules._openEdit(${r.id})" aria-label="Edit">${Icon('pencil')}</button>
-          <button class="btn-icon btn-sm" style="color:var(--danger)" onclick="Views.Rules._delete(${r.id})" aria-label="Delete">${Icon('trash-2')}</button>
-        </div>`;
-      }).join('');
+        </div>`).join('')}</section>`; }).join('');
     },
 
     _openEdit(id=null) {
@@ -2889,6 +2908,8 @@ const Views = {
         if(i===0)o.selected=true;
         sel.appendChild(o);
       }
+      document.getElementById('report-month').onchange = () => Fun.headline('reports');
+      Fun.headline('reports');
       document.getElementById('report-type').onchange = e => {
         document.getElementById('report-month-selector').style.display = e.target.value==='custom'?'none':'';
         document.getElementById('report-custom-range').style.display   = e.target.value==='custom'?'flex':'none';
@@ -2907,7 +2928,11 @@ const Views = {
         const [ry,rm] = document.getElementById('report-month').value.split('-').map(Number);
         m=rm;y=ry;
         title = Utils.monthLabel(m,y);
+        const span = (from, to) => { startDate = `${y}-${String(from).padStart(2,'0')}-01`; endDate = `${y}-${String(to).padStart(2,'0')}-${Utils.daysInMonth(to,y)}`; };
+        if (type === 'quarterly') { const q = Math.ceil(m / 3); span(q * 3 - 2, q * 3); title = `Quarter ${q}, ${y}`; }
+        if (type === 'annual') { span(1, 12); title = `${y}`; }
       }
+      document.getElementById('btn-print-report').classList.remove('hidden');
 
       const txs   = startDate ? await Transactions.getByDateRange(startDate,endDate) : await Transactions.getByYearMonth(m,y);
       const exp   = txs.filter(t=>t.type==='expense');
@@ -2992,6 +3017,9 @@ const Views = {
       const snd = document.getElementById('settings-gamify-sound');
       const hap = document.getElementById('settings-gamify-haptics');
       en.checked = gp.enabled !== false; snd.checked = gp.sound !== false; hap.checked = gp.haptics !== false;
+      const coins = document.getElementById('settings-gamify-coins');
+      coins.checked = gp.coins !== false;
+      coins.onchange = async () => { await Rank.savePrefs({ coins: coins.checked }); if (coins.checked) Fun.flip(); };
       goal.value = String(gp.weeklyGoal || 3);
       [goal, snd, hap].forEach(x => { x.disabled = !en.checked; });
       en.onchange = () => Rank.setEnabled(en.checked);
@@ -3520,6 +3548,9 @@ const App = {
 
     // Vendor autocomplete in modal
     UI.vendorAutocomplete.init('tx-vendor','vendor-autocomplete');
+    Fun.story.bind();
+    document.getElementById('btn-dash-story').onclick = () => Fun.story.open(State.dashMonth, State.dashYear);
+    document.getElementById('btn-story').onclick = () => { const [y, m] = document.getElementById('report-month').value.split('-').map(Number); Fun.story.open(m, y); };
 
     // Suppress PWA install prompt — browser handles install via its own UI
     window.addEventListener('beforeinstallprompt', e => e.preventDefault());

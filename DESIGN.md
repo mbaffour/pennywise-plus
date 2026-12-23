@@ -38,7 +38,8 @@ These apply to every piece of UI. The working tokens are at the top of `style.cs
 
 A calm, private money tracker in the class of the paid apps people budget with.
 Graphite pages, one amber accent for actions, big plain numbers, and a Home in
-colour. Nothing glows or throws confetti. Every element earns its place.
+colour. Playful, never noisy: things move when
+the person does something, and nothing glows. Every element earns its place.
 
 ## Colour
 
@@ -47,6 +48,8 @@ colour. Nothing glows or throws confetti. Every element earns its place.
 - **Chosen** (tabs, segments, the active nav item) is white on graphite, not amber.
 - **Metals** (`--bronze`, `--silver`, `--gold`, `--platinum`) belong to rank and awards only.
 - **Home is in colour, and every colour says something.** The hero is one flat colour for how the month is going: green on pace, amber ahead of pace, red over budget, blue for a week. The words on it always say the same thing. Each total has its own tint, and each category tile uses the category's own colour.
+- **Every page has its own colour and 3D object** (`--page` in `fun.css`), used by its banner, its menu icon and its tab. The banner's headline is one true thing from the person's records. Budget uses the hero colours instead.
+- Budget envelopes, goals, rules and tiles use the category's or goal's own colour, mixed into the surface so text keeps its contrast.
 - The hero redefines the text and surface variables, so anything put inside it stays readable.
 - Always use CSS variables. No gradients, no glows, no coloured side stripes.
 
@@ -79,12 +82,18 @@ data and stay as they chose them.
 - Streaks forgive: a "Nothing to log today" check-in keeps a no-spend day lit, and every 7 days in a row saves a freeze (max 2).
 - The streak's flame has four stages by colour (1, 7, 30 and 100 days: `--flame-*`). It is a look, not a bonus, so no XP is tied to it.
 - Rewards names the single closest reward (`nextUp()` in `gamify.js`), so there is always one clear next step.
-- Celebrations are a plain card with a short chime and a light buzz, once per level or award tier. Sound and vibration can be turned off, and so can the whole layer.
+- Celebrations are a card with a short chime and a light buzz, once per level or award tier. Coins rain for the big ones only: a goal reached, a new rank, a gold award or better, a new flame, the end of a story. One coin flips when an entry is saved. Coins can be turned off in Settings, and reduced motion turns them off too. Sound and vibration can be turned off, and so can the whole layer.
 
 ## Receipts
 
 - Nothing read from a photo is saved until the person has checked it. The receipt's total wins over the lines, and any difference is shown.
 - `gamify.js`, `icons.js`, `receipt.js`, `receipt.css` and `vendor/ocr/` are the same in PennyWise+ Finance. Change both together.
+
+## Fun facts and the month story
+
+- `Facts` in `fun.js` works out every line, and `tools/test-fun.mjs` checks it. If the records cannot back a line up, leave it out: a "regular" needs two visits, a "big day" needs three weeks and a clear lead, and days still to come never count.
+- Be warm about what happened and never scold. Overspending is stated plainly with a way forward.
+- A story moves only when tapped or by the arrow keys. It never plays by itself.
 
 ## Charts
 
@@ -98,7 +107,7 @@ data and stay as they chose them.
 
 ## 3D art
 
-- 3D is for rank coins, earned medals and the jar on Home. Charts, buttons and icons stay flat.
+- 3D is for rank coins, earned medals, jars, and one object per page (`page-*.webp`, from `tools/art/props.py`). Charts, buttons and icons stay flat.
 - The jar holds what is left of the month's plan, in eleven steps (`art/jar-0` to `jar-10`). It is empty only when nothing is left. With no budget it shows the share of income kept. It repeats the figure beside it, so it is hidden from screen readers.
 - Rendered in Blender by `tools/art/`. Transparent, no shadow, and readable in light and dark.
 - A spin plays once, on a new rank or level or when the coin is pressed, and lands on the still image. With reduced motion, or if the frames cannot load, only the still shows.
