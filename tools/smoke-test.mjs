@@ -120,6 +120,20 @@ check('title can be chosen', ev('Rank.prefs().title') === opt, opt);
 await ev('Rank.checkIn()');
 check('check-in stored', ev('Rank.prefs().checkins.length') === 1);
 
+// Fun: banners, goal jars, the picker and the story
+ev(`Router.navigate('goals')`); await sleep(300);
+check('a reached goal shows the trophy', !!doc('goals-grid').querySelector('.goal-card.done img[src*="page-cup"]'));
+check('goals headline adds up', doc('line-goals').textContent === '$100.00 put away so far', doc('line-goals').textContent);
+ev(`Views.Transactions.openAdd()`); await sleep(200);
+const pick = [...doc('tx-picks').querySelectorAll('[data-cat]')][2]; pick.click();
+check('picking an emoji sets the category', doc('tx-category').value === pick.dataset.cat && doc('tx-picks').querySelectorAll('[aria-pressed=true]').length === 1);
+ev(`UI.closeModal('tx')`);
+await ev('(() => { const n = new Date(); return Fun.story.open(n.getMonth()+1, n.getFullYear()); })()');
+const slides = ev('Fun.story.slides.length');
+check('the story opens', doc('modal-story-backdrop').classList.contains('open') && slides >= 3, `${slides} slides`);
+for (let i = 0; i < slides; i++) doc('story-next').click();
+check('the story closes after the last slide', !doc('modal-story-backdrop').classList.contains('open'));
+
 // Turn off
 ev(`Router.navigate('settings')`); await sleep(200);
 const en = w.document.getElementById('settings-gamify-enabled');
