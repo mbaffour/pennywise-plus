@@ -644,8 +644,11 @@ const Goals = {
   async addContribution(id, amount) {
     const g = await DB.get('goals', id);
     if (!g) return;
-    const newAmount = Math.min(g.targetAmount, (g.currentAmount || 0) + parseFloat(amount));
-    await DB.put('goals', { ...g, currentAmount: newAmount });
+    const add = parseFloat(amount);
+    const newAmount = Math.min(g.targetAmount, (g.currentAmount || 0) + add);
+    const contributions = [...(Array.isArray(g.contributions) ? g.contributions : []), { date: Utils.today(), amount: add }];
+    const completedAt = g.completedAt || (newAmount >= g.targetAmount ? new Date().toISOString() : null);
+    await DB.put('goals', { ...g, currentAmount: newAmount, contributions, completedAt });
   },
 
   calcProgress(g) {
@@ -695,7 +698,7 @@ const Rules = {
   async getAll() { return this._cache; },
 
   async add(data) {
-    const id = await DB.put('rules', { ...data, isActive: true, createdAt: new Date().toISOString() });
+    const id = await DB.put('rules', { ...data, isActive: true, userMade: true, createdAt: new Date().toISOString() });
     await this.refresh();
     return id;
   },
@@ -865,11 +868,11 @@ const Insights = {
       const target = State.getSetting('savingsGoalRate', CONFIG.DEFAULT_SAVINGS_RATE);
       if (totalIncome > 0) {
         if (savingsRate >= target) {
-          items.push({ type:'positive', icon:'🎉', title:'Great savings rate!', body:`You saved ${savingsRate.toFixed(0)}% of income this month — above your ${target}% goal.` });
+          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income this month , above your ${target}% target.` });
         } else if (savingsRate < 0) {
-          items.push({ type:'alert', icon:'🚨', title:'Spending exceeds income', body:`You spent ${Utils.fmt(Math.abs(netSavings))} more than you earned this month.` });
+          items.push({ type:'alert', icon:'circle-alert', title:'Spending is above income', body:`You spent ${Utils.fmt(Math.abs(netSavings))} more than you earned this month.` });
         } else {
-          items.push({ type:'info', icon:'💡', title:'Savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income. Your goal is ${target}%. ${target - savingsRate > 5 ? `Consider reducing discretionary spending.` : `Getting close!`}` });
+          items.push({ type:'info', icon:'lightbulb', title:'Savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income. Your goal is ${target}%. ${target - savingsRate > 5 ? `Consider reducing discretionary spending.` : `Getting close!`}` });
         }
       }
 
@@ -878,7 +881,7 @@ const Insights = {
       if (topCat) {
         const cat = State.getCat(Number(topCat[0]));
         const pct = totalExpense > 0 ? ((topCat[1]/totalExpense)*100).toFixed(0) : 0;
-        items.push({ type:'info', icon:cat.icon, title:`Top category: ${cat.name}`, body:`${cat.name} accounts for ${pct}% of expenses this month (${Utils.fmt(topCat[1])}).` });
+        items.push({ type:'info', icon:'shopping-bag', title:`Top category: ${cat.name}`, body:`${cat.name} accounts for ${pct}% of expenses this month (${Utils.fmt(topCat[1])}).` });
       }
 
       // Budget warnings
@@ -887,10 +890,10 @@ const Insights = {
       const warning  = progress.filter(p => p.status === 'warning');
       if (over.length > 0) {
         const c = State.getCat(over[0].categoryId);
-        items.push({ type:'alert', icon:'⚠️', title:'Budget exceeded', body:`${c.name} is over budget by ${Utils.fmt(over[0].spent - over[0].amount)}.` });
+        items.push({ type:'alert', icon:'triangle-alert', title:'Budget exceeded', body:`${c.name} is over budget by ${Utils.fmt(over[0].spent - over[0].amount)}.` });
       } else if (warning.length > 0) {
         const c = State.getCat(warning[0].categoryId);
-        items.push({ type:'warning', icon:'📊', title:'Budget warning', body:`${c.name} is at ${warning[0].pct.toFixed(0)}% of budget with days remaining.` });
+        items.push({ type:'warning', icon:'gauge', title:'Budget warning', body:`${c.name} is at ${warning[0].pct.toFixed(0)}% of budget with days remaining.` });
       }
 
       // Month-over-month spike
@@ -898,9 +901,9 @@ const Insights = {
       if (trend.length === 2 && trend[0].expense > 0) {
         const change = ((trend[1].expense - trend[0].expense) / trend[0].expense) * 100;
         if (change > 20) {
-          items.push({ type:'warning', icon:'📈', title:'Spending increased', body:`Expenses up ${change.toFixed(0)}% vs last month (${Utils.fmt(trend[1].expense)} vs ${Utils.fmt(trend[0].expense)}).` });
+          items.push({ type:'warning', icon:'trending-up', title:'Spending is up', body:`Expenses up ${change.toFixed(0)}% vs last month (${Utils.fmt(trend[1].expense)} vs ${Utils.fmt(trend[0].expense)}).` });
         } else if (change < -10) {
-          items.push({ type:'positive', icon:'📉', title:'Spending decreased', body:`Expenses down ${Math.abs(change).toFixed(0)}% vs last month — great progress!` });
+          items.push({ type:'positive', icon:'trending-down', title:'Spending is down', body:`Expenses down ${Math.abs(change).toFixed(0)}% vs last month Nice progress.` });
         }
       }
 
@@ -908,7 +911,7 @@ const Insights = {
       const recurringTxs = expenses.filter(t => t.recurring);
       if (recurringTxs.length > 0) {
         const total = recurringTxs.reduce((s,t)=>s+t.amount,0);
-        items.push({ type:'info', icon:'🔄', title:'Recurring expenses', body:`${recurringTxs.length} recurring items totaling ${Utils.fmt(total)}/month.` });
+        items.push({ type:'info', icon:'repeat', title:'Recurring expenses', body:`${recurringTxs.length} recurring items totaling ${Utils.fmt(total)}/month.` });
       }
 
       // Top vendor concentration
@@ -916,7 +919,7 @@ const Insights = {
         const top3 = topVendors.slice(0,3).reduce((s,v)=>s+v.amount,0);
         const pct  = ((top3/totalExpense)*100).toFixed(0);
         if (pct > 40) {
-          items.push({ type:'info', icon:'🏪', title:'Top merchant concentration', body:`Your top 3 merchants account for ${pct}% of spending. Top: ${topVendors[0].vendor} at ${Utils.fmt(topVendors[0].amount)}.` });
+          items.push({ type:'info', icon:'landmark', title:'A few merchants take most', body:`Your top 3 merchants account for ${pct}% of spending. Top: ${topVendors[0].vendor} at ${Utils.fmt(topVendors[0].amount)}.` });
         }
       }
 
@@ -925,7 +928,7 @@ const Insights = {
       const spendDays = new Set(expenses.map(t=>t.date)).size;
       const noDays = days - spendDays;
       if (noDays > 0) {
-        items.push({ type:'positive', icon:'✨', title:`${noDays} no-spend days`, body:`You had ${noDays} days with no spending this month — that's money in your pocket.` });
+        items.push({ type:'positive', icon:'calendar-check', title:`${noDays} no-spend days`, body:`You had ${noDays} days with no spending this month — money that stayed yours.` });
       }
 
     } catch(e) { console.error('Insights error', e); }
@@ -1052,12 +1055,24 @@ const CSVImport = {
 const Charts = {
   _inst: {},
 
+  // Colours come from the CSS custom properties, read at init, so charts follow the theme.
+  css(name, fallback = '#888') {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  },
+  alpha(color, a) {
+    const m = /^#([0-9a-f]{6})$/i.exec(color);
+    if (!m) return color;
+    const n = parseInt(m[1], 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  },
+  FONT: "Inter, -apple-system, 'Segoe UI', system-ui, sans-serif",
+
   _defaults() {
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
     return {
-      gridColor:   isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)',
-      textColor:   isDark ? '#a09a8e' : '#5a5550',
-      fontFamily:  "'JetBrains Mono', monospace",
+      gridColor:   this.css('--border-subtle', 'rgba(255,255,255,0.06)'),
+      textColor:   this.css('--text-secondary', '#a9a9b3'),
+      fontFamily:  this.FONT,
     };
   },
 
@@ -1188,7 +1203,7 @@ const Charts = {
     ctx.stroke();
 
     // Center text
-    ctx.font = 'bold 18px JetBrains Mono, monospace';
+    ctx.font = `650 18px ${Charts.FONT}`;
     ctx.fillStyle = isDark ? '#f2ede4' : '#1a1916';
     ctx.textAlign = 'center';
     ctx.fillText(`${clampedPct.toFixed(0)}%`, cx, cy + 6);
@@ -1208,7 +1223,7 @@ const Charts = {
     const max   = Math.max(...Object.values(dayData), 1);
     const labels = ['S','M','T','W','T','F','S'];
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font      = '10px JetBrains Mono, monospace';
+    ctx.font      = `500 11px ${Charts.FONT}`;
     ctx.fillStyle = isDark ? '#6b6560' : '#908880';
     ctx.textAlign = 'center';
     labels.forEach((l,i) => ctx.fillText(l, i * (cellSize+pad) + cellSize/2 + 20, 12));
@@ -1225,11 +1240,11 @@ const Charts = {
       ctx.roundRect(x, y, cellSize, cellSize, 4);
       ctx.fill();
       ctx.fillStyle = isDark ? '#a09a8e' : '#5a5550';
-      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.font = `500 11px ${Charts.FONT}`;
       ctx.fillText(String(d), x + cellSize/2, y + 14);
       if (val > 0) {
         ctx.fillStyle = intensity > 0.6 ? '#fff' : (isDark ? '#f2ede4' : '#1a1916');
-        ctx.font = '9px JetBrains Mono, monospace';
+        ctx.font = `500 10px ${Charts.FONT}`;
         ctx.fillText(Utils.fmt(val).replace(/\.\d+$/,''), x + cellSize/2, y + cellSize - 8);
       }
     }
@@ -1255,7 +1270,7 @@ const Charts = {
     const text = document.createElementNS('http://www.w3.org/2000/svg','text');
     text.setAttribute('x',cx); text.setAttribute('y',cy+5);
     text.setAttribute('text-anchor','middle');
-    text.setAttribute('font-size','12'); text.setAttribute('font-family','JetBrains Mono, monospace');
+    text.setAttribute('font-size','12'); text.setAttribute('font-family', Charts.FONT);
     text.setAttribute('font-weight','700');
     text.setAttribute('fill', isDark?'#f2ede4':'#1a1916');
     text.textContent = `${Math.round(pct)}%`;
@@ -1270,19 +1285,20 @@ const UI = {
   $$(s) { return [...document.querySelectorAll(s)]; },
 
   toast(msg, type = 'info', duration = 3500, undoFn = null) {
-    const icons = { success:'✓', error:'✕', warning:'⚠', info:'ℹ' };
+    const icons = { success:'circle-check', error:'circle-alert', warning:'triangle-alert', info:'info' };
     const stack = document.getElementById('toast-stack');
     const el = document.createElement('div');
     el.className = `toast ${type}`;
-    el.innerHTML = `<span class="toast-icon">${icons[type]||'ℹ'}</span><span class="toast-msg">${Utils.esc(msg)}</span>`;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    el.innerHTML = `<span class="toast-icon">${Icon(icons[type]||'info')}</span><span class="toast-msg">${Utils.esc(msg)}</span>`;
     if (undoFn) {
       const ub = document.createElement('button');
-      ub.className = 'toast-undo'; ub.textContent = 'UNDO';
+      ub.className = 'toast-undo'; ub.textContent = 'Undo';
       ub.onclick = () => { undoFn(); el.remove(); };
       el.appendChild(ub);
     }
     const db = document.createElement('button');
-    db.className = 'toast-dismiss'; db.textContent = '✕';
+    db.className = 'toast-dismiss'; db.innerHTML = Icon('x'); db.setAttribute('aria-label','Dismiss');
     db.onclick = () => el.remove();
     el.appendChild(db);
     stack.appendChild(el);
@@ -1301,6 +1317,7 @@ const UI = {
 
   closeAllModals() {
     this.$$('.modal-backdrop').forEach(el => { el.classList.remove('open'); el.setAttribute('aria-hidden','true'); });
+    if (typeof Rank !== 'undefined') Rank._queue = [];   // dismissing a celebration dismisses the rest
   },
 
   confirm(msg, title = 'Confirm') {
@@ -1374,7 +1391,7 @@ const UI = {
       this.tags.forEach(tag => {
         const chip = document.createElement('div');
         chip.className = 'tag';
-        chip.innerHTML = `${Utils.esc(tag)} <span style="cursor:pointer;margin-left:3px" data-tag="${Utils.esc(tag)}">✕</span>`;
+        chip.innerHTML = `${Utils.esc(tag)} <span style="cursor:pointer;margin-left:3px" data-tag="${Utils.esc(tag)}" aria-label="Remove tag">${Icon('x')}</span>`;
         chip.querySelector('span').onclick = (e) => {
           e.stopPropagation();
           this.tags = this.tags.filter(t=>t!==tag);
@@ -1492,7 +1509,7 @@ const QuickEntry = {
     const id = await Transactions.add({ ...parsed, date: Utils.today() });
     const cat = State.getCat(parsed.categoryId);
     const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `✓ Added ${Utils.fmt(parsed.amount)} → ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)} <a onclick="Views.Transactions.openEdit(${id})">EDIT</a>`;
+    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} to ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
     confirm.classList.add('show');
     setTimeout(() => confirm.classList.remove('show'), 4000);
     await Views.Dashboard.refresh();
@@ -1500,9 +1517,277 @@ const QuickEntry = {
   },
 };
 
+// ═══ 15b. RANK — XP, levels, streaks, quests, awards ═════════════════
+// The rules live in gamify.js and are derived from the records; this is the
+// part people see: the player card, celebrations, the XP pop and Rewards.
+const Rank = {
+  data: null,
+  _timer: null,
+  _queue: [],
+  _audio: null,
+  WATCHED: new Set(['transactions', 'goals', 'budgets', 'rules']),
+
+  prefs() { const g = State.getSetting('gamify', null); return g && typeof g === 'object' ? g : {}; },
+  enabled() { return this.prefs().enabled !== false; },
+  async savePrefs(patch) { await State.setSetting('gamify', { ...this.prefs(), ...patch }); },
+
+  // Every way data changes (forms, quick add, CSV import, undo, restore)
+  // goes through DB, so rank listens there and stays honest about all of them.
+  install() {
+    for (const fn of ['put', 'delete', 'bulkPut', 'clear']) {
+      const orig = DB[fn].bind(DB);
+      DB[fn] = async (store, ...rest) => {
+        const r = await orig(store, ...rest);
+        if (this.WATCHED.has(store)) this.schedule();
+        return r;
+      };
+    }
+  },
+
+  schedule() { clearTimeout(this._timer); this._timer = setTimeout(() => this.check(), 250); },
+
+  async snapshot() {
+    const [transactions, goals, budgets, rules] = await Promise.all(
+      ['transactions', 'goals', 'budgets', 'rules'].map(s => DB.getAll(s)));
+    const p = this.prefs();
+    return {
+      transactions, goals, budgets, rules,
+      defaultRulePatterns: CONFIG.DEFAULT_RULES.map(r => r.merchantPattern),
+      checkins: Array.isArray(p.checkins) ? p.checkins : [],
+      weeklyGoal: p.weeklyGoal || 3,
+      today: Utils.today(),
+    };
+  },
+
+  async refresh() { this.data = Gamify.compute(await this.snapshot()); return this.data; },
+
+  _seenOf(d, prev = {}) {
+    const week = d.quests[0]?.key.split(':')[0];
+    const prevQuests = (prev.quests || []).filter(k => k.startsWith(`${week}:`));
+    return {
+      level: d.level,
+      badges: Object.fromEntries(d.badges.map(b => [b.id, b.tier])),
+      quests: [...new Set([...prevQuests, ...d.quests.filter(q => q.done).map(q => q.key)])],
+      mile: d.daily.milestones.length ? `${d.daily.milestones.at(-1).n}:${d.daily.milestones.at(-1).day}` : (prev.mile || null),
+    };
+  },
+
+  _diff(seen, d) {
+    const out = [];
+    if (d.level > (seen.level || 1)) {
+      const before = Gamify.rankFor(seen.level || 1);
+      out.push({ card: true, kind: 'level', level: d.level, rank: d.rank, rankUp: d.rank.index > before.index });
+    }
+    for (const b of d.badges) {
+      const was = seen.badges?.[b.id] || 0;
+      if (b.tier > was) out.push({ card: true, kind: 'badge', badge: b });
+    }
+    for (const q of d.quests) if (q.done && !(seen.quests || []).includes(q.key)) out.push({ kind: 'quest', text: `Quest done: ${q.label}  +${q.xp} XP` });
+    const last = d.daily.milestones.at(-1);
+    if (last && last.day === d.today && `${last.n}:${last.day}` !== seen.mile) out.push({ kind: 'streak', text: `${last.n}-day streak  +${last.xp} XP` });
+    return out;
+  },
+
+  // Recompute, update the chrome, celebrate what is new since last time.
+  async check({ quiet = false } = {}) {
+    const before = this.data;
+    let d;
+    try { d = await this.refresh(); } catch (e) { console.error('Rank error', e); return null; }
+    this.renderChrome();
+    if (this.enabled()) {
+      const p = this.prefs();
+      if (!p.seen) {
+        // First run (or first since an update): no fanfare for history already made.
+        await this.savePrefs({ seen: this._seenOf(d) });
+      } else {
+        const news = this._diff(p.seen, d);
+        if (news.length) await this.savePrefs({ seen: this._seenOf(d, p.seen) });
+        if (!quiet) {
+          if (before && d.xp > before.xp) this.popXP(d.xp - before.xp, d);
+          news.filter(n => !n.card).forEach(n => UI.toast(n.text, 'success', 3200));
+          const cards = news.filter(n => n.card);
+          if (cards.length > 3) this.celebrate([{ kind: 'summary', level: d.level, rank: d.rank, count: cards.filter(c => c.kind === 'badge').length }]);
+          else if (cards.length) this.celebrate(cards);
+        }
+      }
+    }
+    if (Router.current === 'dashboard') this.renderPlayerCard(document.getElementById('player-card'));
+    if (Router.current === 'rewards') Views.Rewards.render();
+    return d;
+  },
+
+  async checkIn() {
+    const today = Utils.today();
+    const list = Array.isArray(this.prefs().checkins) ? this.prefs().checkins : [];
+    if (!list.includes(today)) await this.savePrefs({ checkins: [...list, today].slice(-500) });
+    await this.check();
+    UI.toast('Checked in. A no-spend day counts too.', 'success', 2600);
+  },
+
+  async setEnabled(on) {
+    // Turning rewards back on starts fresh: no burst of cards for what happened while they were off.
+    await this.savePrefs({ enabled: !!on, ...(on ? { seen: null } : {}) });
+    await this.check({ quiet: true });
+    if (Router.current === 'settings') Views.Settings.render();
+  },
+
+  async setTitle(id) {
+    await this.savePrefs({ title: id || null });
+    if (Router.current === 'rewards') Views.Rewards.render();
+  },
+
+  titleName() {
+    const id = this.prefs().title;
+    const t = this.data?.titles.find(x => x.id === id && x.unlocked);
+    return t ? t.name : null;
+  },
+
+  // ── Pieces ─────────────────────────────────────────────────────
+  dial(d, size = 64) {
+    const r = 27, c = 2 * Math.PI * r, pct = Math.max(0.02, Math.min(1, d.pct));
+    return `<svg class="dial metal-${d.rank.metal}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Level ${d.level}, ${Math.round(d.pct * 100)}% to the next">
+      <circle cx="32" cy="32" r="${r}" class="dial-track"/>
+      <circle cx="32" cy="32" r="${r}" class="dial-fill" stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
+      <circle cx="32" cy="32" r="21" class="dial-coin"/>
+      <circle cx="32" cy="32" r="18.5" class="dial-rim"/>
+      <text x="32" y="33" class="dial-n" text-anchor="middle" dominant-baseline="middle">${d.level}</text>
+    </svg>`;
+  },
+
+  disc(b, big = false) {
+    const metal = ['none', 'bronze', 'silver', 'gold', 'platinum'][b.tier];
+    return `<span class="disc disc-${metal}${big ? ' disc-big' : ''}" aria-hidden="true">${Icon(b.icon)}</span>`;
+  },
+
+  weekDots(d) {
+    const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return `<div class="week-dots" aria-label="This week: ${d.week.filter(w => w.lit).length} of 7 days logged">${d.week.map((w, i) =>
+      `<span class="wd${w.lit ? ' lit' : ''}${w.frozen ? ' frozen' : ''}${w.today ? ' today' : ''}${w.future ? ' future' : ''}" title="${w.key}"><i>${w.frozen ? Icon('snowflake') : w.lit ? Icon('check') : ''}</i><b>${names[i]}</b></span>`).join('')}</div>`;
+  },
+
+  questRow(q, compact = false) {
+    const pct = Math.round((q.have / q.need) * 100);
+    return `<div class="quest${q.done ? ' done' : ''}">
+      <span class="quest-icon">${Icon(q.done ? 'check' : q.icon)}</span>
+      <span class="quest-body"><b>${Utils.esc(q.label)}</b>${compact ? '' : `<small>${Utils.esc(q.hint)}</small>`}
+        ${q.need > 1 && !q.done ? `<span class="quest-bar"><i style="width:${pct}%"></i></span>` : ''}</span>
+      <span class="quest-xp">${q.done ? 'Done' : q.need > 1 ? `${q.have}/${q.need}` : `+${q.xp}`}</span>
+    </div>`;
+  },
+
+  renderPlayerCard(el) {
+    if (!el) return;
+    const d = this.data;
+    const show = !!d && this.enabled();
+    el.classList.toggle('hidden', !show);
+    document.getElementById('hero-grid')?.classList.toggle('solo', !show);
+    if (!show) return;
+    const title = this.titleName();
+    const s = d.daily;
+    el.innerHTML = `
+      <div class="pc-top">
+        <button class="pc-dial" onclick="App.navigate('rewards')" aria-label="Open rewards">${this.dial(d, 60)}</button>
+        <div class="pc-id">
+          <div class="pc-rank">${Utils.esc(d.rank.name)}${title && title !== d.rank.name ? `<span class="pc-title">${Utils.esc(title)}</span>` : ''}</div>
+          <div class="pc-xp">${d.level >= 99 ? 'Top level' : `${Utils.esc((d.span - d.into).toLocaleString())} XP to level ${d.level + 1}`}</div>
+          <div class="xp-bar"><i style="width:${Math.round(d.pct * 100)}%"></i></div>
+        </div>
+        <button class="pc-streak${s.todayDone ? ' lit' : ''}" onclick="App.navigate('rewards')" aria-label="${s.current} day streak">
+          ${Icon('flame')}<b>${s.current}</b><small>day${s.current === 1 ? '' : 's'}</small>
+        </button>
+      </div>
+      ${this.weekDots(d)}
+      <div class="pc-quests">${d.quests.map(q => this.questRow(q, true)).join('')}</div>
+      <div class="pc-foot">
+        ${s.todayDone ? `<span class="muted">${Icon('circle-check')} Today is logged${s.bank ? ` · ${s.bank} streak freeze${s.bank > 1 ? 's' : ''} saved` : ''}</span>`
+          : `<button class="btn btn-secondary btn-sm" onclick="Rank.checkIn()">${Icon('calendar-check')} Nothing to log today</button><span class="muted">${s.current ? 'Keep your streak going' : 'Start a streak today'}</span>`}
+      </div>`;
+  },
+
+  renderChrome() {
+    const d = this.data, on = !!d && this.enabled();
+    const chip = document.getElementById('topbar-rank-chip');
+    const nav = document.getElementById('nav-badge-level');
+    if (chip) {
+      chip.classList.toggle('hidden', !on);
+      if (on) {
+        document.getElementById('topbar-streak').textContent = d.daily.current;
+        document.getElementById('topbar-level').textContent = `Lv ${d.level}`;
+        chip.classList.toggle('lit', d.daily.todayDone);
+        chip.setAttribute('aria-label', `Level ${d.level}, ${d.daily.current} day streak. Open rewards`);
+      }
+    }
+    if (nav) { nav.classList.toggle('hidden', !on); if (on) nav.textContent = `Lv ${d.level}`; }
+  },
+
+  popXP(delta, d) {
+    const el = document.getElementById('xp-pop');
+    if (!el) return;
+    el.innerHTML = `<b>+${delta} XP</b><span class="xp-bar"><i style="width:${Math.round(d.pct * 100)}%"></i></span><span>Lv ${d.level}</span>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(this._popT); this._popT = setTimeout(() => el.classList.remove('show'), 1900);
+  },
+
+  // ── Celebrations: a plain card, a chime and a buzz. No confetti. ──
+  celebrate(items) {
+    this._queue.push(...items);
+    if (!document.getElementById('modal-celebrate-backdrop').classList.contains('open')) this._next();
+  },
+
+  _next() {
+    const item = this._queue.shift();
+    if (!item) { UI.closeModal('celebrate'); return; }
+    const $ = id => document.getElementById(id);
+    const d = this.data;
+    if (item.kind === 'level') {
+      $('celebrate-art').innerHTML = this.dial({ ...d, level: item.level, pct: 1, rank: item.rank }, 120);
+      $('celebrate-kicker').textContent = item.rankUp ? 'New rank' : 'Level up';
+      $('celebrate-title').textContent = item.rankUp ? `${item.rank.name}` : `Level ${item.level}`;
+      $('celebrate-text').textContent = item.rankUp ? `Level ${item.level}. ${item.rank.blurb}` : `${(d.span - d.into).toLocaleString()} XP to level ${d.level + 1}. Keep the habit going.`;
+    } else if (item.kind === 'badge') {
+      const b = item.badge;
+      $('celebrate-art').innerHTML = this.disc(b, true);
+      $('celebrate-kicker').textContent = `${b.tierName} award`;
+      $('celebrate-title').textContent = b.name;
+      $('celebrate-text').textContent = `${b.value.toLocaleString()} ${b.unit}. ${b.next ? `${(b.next - b.value).toLocaleString()} more for ${Gamify.TIERS[b.tier]}.` : 'The top tier.'}`;
+    } else {
+      $('celebrate-art').innerHTML = this.dial({ ...d, pct: 1 }, 120);
+      $('celebrate-kicker').textContent = 'Your rank';
+      $('celebrate-title').textContent = `Level ${item.level} · ${item.rank.name}`;
+      $('celebrate-text').textContent = item.count ? `With ${item.count} new award tier${item.count === 1 ? '' : 's'} from your records.` : 'Picked up from your records.';
+    }
+    const left = this._queue.length;
+    $('celebrate-count').textContent = left ? `${left} more` : '';
+    $('btn-celebrate-next').textContent = left ? 'Next' : 'Nice';
+    $('btn-celebrate-next').onclick = () => this._next();
+    UI.openModal('celebrate');
+    $('btn-celebrate-next').focus();
+    this.chime(item.kind === 'level' ? 3 : 2);
+    this.buzz();
+  },
+
+  chime(notes = 2) {
+    if (this.prefs().sound === false) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      this._audio = this._audio || new AC();
+      const ctx = this._audio, t0 = ctx.currentTime + 0.02;
+      [659.25, 830.61, 987.77].slice(0, notes).forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        const t = t0 + i * 0.11;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.55);
+      });
+    } catch (e) { /* sound is optional */ }
+  },
+
+  buzz() { if (this.prefs().haptics !== false && navigator.vibrate) { try { navigator.vibrate([18, 40, 26]); } catch (e) {} } },
+};
+
 // ═══ 16. ROUTER ══════════════════════════════════════════════════════
 const Router = {
-  _routes: ['dashboard','transactions','budget','analytics','goals','rules','import-export','reports','settings'],
+  _routes: ['dashboard','transactions','budget','analytics','goals','rules','import-export','reports','settings','rewards'],
   current: null,
 
   init() {
@@ -1541,7 +1826,7 @@ const Router = {
     document.getElementById('sidebar').classList.remove('drawer-open');
     document.getElementById('main-content').scrollTop = 0;
 
-    const titles = { dashboard:'Dashboard', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Goals', rules:'Rules', 'import-export':'Import / Export', reports:'Reports', settings:'Settings' };
+    const titles = { dashboard:'Home', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Goals', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards' };
     document.getElementById('topbar-title').textContent = titles[view] || 'PennyWise+';
 
     const key = this._key(view);
@@ -1549,7 +1834,7 @@ const Router = {
   },
 
   _key(view) {
-    const map = { 'import-export':'ImportExport', 'dashboard':'Dashboard', 'transactions':'Transactions', 'budget':'Budget', 'analytics':'Analytics', 'goals':'Goals', 'rules':'Rules', 'reports':'Reports', 'settings':'Settings' };
+    const map = { 'import-export':'ImportExport', 'dashboard':'Dashboard', 'transactions':'Transactions', 'budget':'Budget', 'analytics':'Analytics', 'goals':'Goals', 'rules':'Rules', 'reports':'Reports', 'settings':'Settings', 'rewards':'Rewards' };
     return map[view] || view.charAt(0).toUpperCase() + view.slice(1);
   },
 };
@@ -1598,10 +1883,11 @@ const Views = {
       const count = Object.values(milestoneStatus).filter(Boolean).length;
       document.getElementById('milestone-count').textContent = `${count} / 3`;
       document.getElementById('milestone-progress').value = count;
+      // Setup steps are onboarding: once all three are done the card steps aside.
+      document.getElementById('milestones-card').classList.toggle('hidden', count === 3);
       document.querySelectorAll('[data-milestone]').forEach(row=>{
         const done=milestoneStatus[row.dataset.milestone];
         row.classList.toggle('done',done);
-        row.querySelector('.milestone-check').textContent=done?'✓':'○';
         row.setAttribute('aria-label',row.querySelector('strong').textContent + (done?' — completed':' — not yet completed'));
       });
       document.getElementById('dash-period-label').textContent = label;
@@ -1615,8 +1901,12 @@ const Views = {
       document.getElementById('stat-income').textContent  = Utils.fmt(totalIncome);
       document.getElementById('stat-expense').textContent = Utils.fmt(totalExpense);
       document.getElementById('stat-savings').textContent = Utils.fmt(netSavings);
-      document.getElementById('stat-savings').className   = `stat-value ${netSavings >= 0 ? 'savings' : 'expense'}`;
+      document.getElementById('stat-savings').className   = `stat-value ${netSavings >= 0 ? 'savings' : 'negative'}`;
       document.getElementById('stat-savings-rate').textContent = `${Math.max(0,savingsRate).toFixed(0)}% saved`;
+
+      // Hero: what is left of the plan, or the month's net when there is no plan
+      await this._renderHero(period, m, y, summary);
+      Rank.renderPlayerCard(document.getElementById('player-card'));
 
       // Health score (month only)
       if (period === 'month') {
@@ -1624,7 +1914,7 @@ const Views = {
         if (score !== null) {
           const el = document.getElementById('stat-health');
           el.textContent = score;
-          el.className = `stat-value ${score>=70?'income':score>=40?'accent':'expense'}`;
+          el.className = `stat-value ${score>=40?'':'negative'}`;
           document.getElementById('stat-health-label').textContent = score>=70?'Healthy finances':score>=40?'Doing okay':'Needs attention';
         }
       }
@@ -1641,8 +1931,8 @@ const Views = {
       const trend = await Analytics.getMonthlyTrend(6);
       const tLabels = trend.map(t=>t.label);
       Charts.bar('chart-trend', tLabels, [
-        { label:'Income',   data: trend.map(t=>t.income),  backgroundColor:'rgba(76,175,130,0.7)',  borderRadius:3 },
-        { label:'Expenses', data: trend.map(t=>t.expense), backgroundColor:'rgba(224,92,92,0.7)',   borderRadius:3 },
+        { label:'Income',   data: trend.map(t=>t.income),  backgroundColor: Charts.css('--income'),  borderRadius:6, maxBarThickness:22 },
+        { label:'Spending', data: trend.map(t=>t.expense), backgroundColor: Charts.css('--expense'), borderRadius:6, maxBarThickness:22 },
       ]);
 
       // Donut
@@ -1651,7 +1941,7 @@ const Views = {
       const other = cats.slice(5).reduce((s,c)=>s+c.amount,0);
       const dLabels = [...top5.map(c=>c.name), ...(other>0?['Other']:[])];
       const dData   = [...top5.map(c=>c.amount), ...(other>0?[other]:[])];
-      const dColors = [...top5.map(c=>c.color), ...(other>0?['#555']:[] )];
+      const dColors = [...top5.map(c=>c.color), ...(other>0?[Charts.css('--bg-active')]:[] )];
       Charts.donut('chart-donut', dLabels, dData, dColors);
 
       // Donut legend
@@ -1681,7 +1971,7 @@ const Views = {
       if (insights.length) {
         iList.innerHTML = insights.map(ins=>`
           <div class="insight-item ${ins.type}">
-            <div class="insight-icon">${Utils.esc(ins.icon)}</div>
+            <div class="insight-icon">${ICON_NAMES.includes(ins.icon) ? Icon(ins.icon) : Utils.esc(ins.icon)}</div>
             <div class="insight-body">
               <div class="insight-title">${Utils.esc(ins.title)}</div>
               <div class="insight-text">${Utils.esc(ins.body)}</div>
@@ -1739,6 +2029,59 @@ const Views = {
           document.getElementById('freshness-text').textContent = `No transactions in ${diffDays} days — keep your records current.`;
           fw.classList.remove('hidden');
         } else { fw.classList.add('hidden'); }
+      }
+    },
+
+    async _renderHero(period, m, y, summary) {
+      const $ = id => document.getElementById(id);
+      const now = new Date();
+      const isCurrent = period === 'week' || (m === now.getMonth() + 1 && y === now.getFullYear());
+      const dim = new Date(y, m, 0).getDate();
+      const daysLeft = isCurrent ? dim - now.getDate() + 1 : 0;
+      $('dash-greeting').textContent = period === 'week' ? 'This week so far'
+        : isCurrent ? `Day ${now.getDate()} of ${dim} · ${daysLeft} day${daysLeft===1?'':'s'} left` : 'Month in review';
+      const bar = $('hero-bar-fill'), foot = $('hero-foot');
+      bar.parentElement.classList.remove('hidden');
+      bar.classList.remove('over','warn');
+
+      if (period === 'week') {
+        const ws = await Transactions.getWeeklySummary(0);
+        $('hero-label').textContent = 'Spent this week';
+        $('hero-amount').textContent = Utils.fmt(ws.spent);
+        $('hero-amount').classList.remove('negative');
+        const dir = ws.pctChange > 0 ? 'more' : 'less';
+        $('hero-meta').textContent = ws.pctChange === 0 ? 'The same as last week' : `${Math.abs(ws.pctChange).toFixed(0)}% ${dir} than last week`;
+        bar.parentElement.classList.add('hidden');
+        foot.innerHTML = `<span>${Icon('calendar-check')} ${ws.noSpendDays} no-spend day${ws.noSpendDays===1?'':'s'}</span><span>${Icon('trending-up')} ${Utils.fmt(ws.income)} in</span>`;
+        return;
+      }
+
+      const ov = await Budgets.getOverallProgress(m, y);
+      if (ov.set && ov.budgeted > 0) {
+        const left = ov.budgeted - ov.spent;
+        $('hero-label').textContent = left >= 0 ? 'Left to spend' : 'Over budget';
+        $('hero-amount').textContent = Utils.fmt(Math.abs(left));
+        $('hero-amount').classList.toggle('negative', left < 0);
+        $('hero-meta').textContent = `${Utils.fmt(ov.spent)} of ${Utils.fmt(ov.budgeted)} spent`;
+        bar.style.width = `${Utils.clamp(ov.pct, 0, 100)}%`;
+        const warnAt = State.getSetting('budgetWarnAt', CONFIG.DEFAULT_WARN_PCT);
+        if (ov.pct >= 100) bar.classList.add('over'); else if (ov.pct >= warnAt) bar.classList.add('warn');
+        if (isCurrent && left > 0) {
+          const perDay = left / Math.max(1, daysLeft);
+          const elapsed = (now.getDate() - 1 + now.getHours() / 24) / dim * 100;
+          const pace = ov.pct <= elapsed + 2 ? `${Icon('circle-check')} On pace` : `${Icon('triangle-alert')} Ahead of pace`;
+          foot.innerHTML = `<span><b>${Utils.fmt(perDay)}</b> a day for ${daysLeft} day${daysLeft===1?'':'s'}</span><span class="${ov.pct <= elapsed + 2 ? 'ok' : 'warn'}">${pace}</span>`;
+        } else {
+          foot.innerHTML = left >= 0 ? `<span class="ok">${Icon('shield-check')} Finished under budget</span>` : `<span class="warn">${Icon('triangle-alert')} Spent more than planned</span>`;
+        }
+      } else {
+        const net = summary.netSavings;
+        $('hero-label').textContent = net >= 0 ? 'Net saved' : 'Spent more than earned';
+        $('hero-amount').textContent = Utils.fmt(Math.abs(net));
+        $('hero-amount').classList.toggle('negative', net < 0);
+        $('hero-meta').textContent = `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
+        bar.parentElement.classList.add('hidden');
+        foot.innerHTML = `<button class="btn btn-secondary btn-sm" onclick="App.navigate('budget')">${Icon('wallet')} Set a monthly budget</button><span class="muted">to see what's left to spend each day</span>`;
       }
     },
 
@@ -1820,19 +2163,19 @@ const Views = {
         const cat = State.getCat(t.categoryId);
         const ym  = `${t.date}`;
         const tags = (t.tags||[]).map(tag=>`<span class="tag">${Utils.esc(tag)}</span>`).join('');
-        const receipt = t.receiptData ? `<span class="receipt-icon" title="View receipt" data-id="${t.id}">📷</span>` : '';
+        const receipt = t.receiptData ? `<span class="receipt-icon" title="View receipt" data-id="${t.id}">${Icon('receipt')}</span>` : '';
         return `<tr>
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
           <td><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor)||'<em style="color:var(--text-muted)">—</em>'}</span>${receipt}</td>
           <td><span class="badge" style="background:${cat.color}22;color:${cat.color}">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></td>
           <td class="amount-cell ${t.type}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
-          <td>${t.needsWants?`<span class="badge badge-${t.needsWants}">${t.needsWants}</span>`:''} ${t.recurring?'<span class="badge badge-recurring">↻</span>':''} ${tags}</td>
+          <td>${t.needsWants?`<span class="badge badge-${t.needsWants}">${t.needsWants}</span>`:''} ${t.recurring?`<span class="badge badge-recurring" title="Recurring">${Icon('repeat')}</span>`:''} ${tags}</td>
           <td>
             <div class="row-actions">
-              <button class="btn-icon btn-sm" title="Edit" data-action="edit" data-id="${t.id}">✎</button>
+              <button class="btn-icon btn-sm" title="Edit" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
               <button class="btn-icon btn-sm" title="Duplicate" data-action="dup" data-id="${t.id}">⧉</button>
-              <button class="btn-icon btn-sm" title="Delete" data-action="del" data-id="${t.id}" style="color:var(--danger)">✕</button>
+              <button class="btn-icon btn-sm" title="Delete" data-action="del" data-id="${t.id}" style="color:var(--danger)" aria-label="Delete">${Icon('trash-2')}</button>
             </div>
           </td>
         </tr>`;
@@ -1849,7 +2192,7 @@ const Views = {
             <div class="tx-card-meta">${Utils.fmtDate(t.date,'short')} · ${Utils.esc(cat.name)}</div>
           </div>
           <div class="tx-card-amount ${t.type}">${this._fmtAmt(t)}</div>
-          <button class="btn-icon" data-action="edit" data-id="${t.id}">✎</button>
+          <button class="btn-icon" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
         </div>`;
       }).join('');
 
@@ -2036,11 +2379,11 @@ const Views = {
       document.getElementById('budget-days-left').textContent       = Utils.daysLeftInMonth();
 
       Charts.gaugeArc('budget-gauge', overall.set ? Math.min(100,overall.pct) : (overall.spent>0?100:0),
-        overall.pct>=100?'#d94f4f':overall.pct>=80?'#e8a838':'#4caf82');
+        overall.pct>=100?Charts.css('--danger'):overall.pct>=80?Charts.css('--warning'):Charts.css('--income'));
 
       const list = document.getElementById('budget-list');
       if (!progress.length) {
-        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">◫</div><div class="empty-state-title">No budgets set</div><div class="empty-state-text">Set budgets for categories to track your spending limits.</div><button class="btn btn-primary" onclick="Views.Budget._openBudgetModal()">+ Set Category Budget</button></div>`;
+        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${Icon('wallet')}</div><div class="empty-state-title">No budgets set</div><div class="empty-state-text">Set budgets for categories to track your spending limits.</div><button class="btn btn-primary" onclick="Views.Budget._openBudgetModal()">+ Set Category Budget</button></div>`;
         return;
       }
 
@@ -2053,7 +2396,7 @@ const Views = {
           <div class="budget-row-header">
             <div class="budget-cat-icon" style="background:${cat.color}22">${Utils.esc(cat.icon)}</div>
             <div class="budget-cat-name">${Utils.esc(cat.name)}</div>
-            <button class="btn-icon btn-sm" data-budget-id="${b.id}" data-budget-catid="${b.categoryId}" onclick="Views.Budget._openBudgetModal(${b.categoryId},${b.amount})">✎</button>
+            <button class="btn-icon btn-sm" data-budget-id="${b.id}" data-budget-catid="${b.categoryId}" onclick="Views.Budget._openBudgetModal(${b.categoryId},${b.amount})" aria-label="Edit">${Icon('pencil')}</button>
           </div>
           <div class="budget-row-amounts">
             <span><span class="budget-amount-spent">${Utils.fmt(b.spent)}</span> / ${Utils.fmt(b.amount)}</span>
@@ -2151,7 +2494,7 @@ const Views = {
         const txsByMonth = await Promise.all(trend.map(t=>Transactions.getByYearMonth(t.month,t.year)));
         const vals = txsByMonth.map((txs,i)=>txs.filter(t=>t.type==='expense'&&t.categoryId===catId).reduce((s,t)=>s+t.amount,0));
         Charts.line('chart-cat-trend', trend.map(t=>t.label), [{
-          label: State.getCat(catId).name, data: vals, borderColor:'#f5a623', backgroundColor:'rgba(245,166,35,0.1)', tension:0.4, fill:true,
+          label: State.getCat(catId).name, data: vals, borderColor:Charts.css('--accent'), backgroundColor:Charts.alpha(Charts.css('--accent'),0.08), tension:0.35, fill:true, pointRadius:0, borderWidth:2,
         }]);
       };
       sel.dispatchEvent(new Event('change'));
@@ -2161,15 +2504,15 @@ const Views = {
       const trend = await Analytics.getMonthlyTrend(6);
       const labels = trend.map(t=>`${t.label} ${t.year}`);
       Charts.bar('chart-income-expense', labels, [
-        { label:'Income',   data:trend.map(t=>t.income),  backgroundColor:'rgba(76,175,130,0.75)',  borderRadius:3 },
-        { label:'Expenses', data:trend.map(t=>t.expense), backgroundColor:'rgba(224,92,92,0.75)',   borderRadius:3 },
+        { label:'Income',   data:trend.map(t=>t.income),  backgroundColor: Charts.css('--income'),  borderRadius:6, maxBarThickness:22 },
+        { label:'Spending', data:trend.map(t=>t.expense), backgroundColor: Charts.css('--expense'), borderRadius:6, maxBarThickness:22 },
       ]);
       Charts.bar('chart-net-savings', labels, [
-        { label:'Net Savings', data:trend.map(t=>t.net), backgroundColor: trend.map(t=>t.net>=0?'rgba(76,175,130,0.7)':'rgba(224,92,92,0.7)'), borderRadius:3 }
+        { label:'Net Savings', data:trend.map(t=>t.net), backgroundColor: trend.map(t=>t.net>=0?Charts.css('--income'):Charts.css('--expense')), borderRadius:6, maxBarThickness:22 }
       ]);
       Charts.line('chart-savings-rate', labels, [{
         label:'Savings Rate %', data:trend.map(t=>t.income>0?(t.net/t.income*100):0),
-        borderColor:'#5b9bd5', backgroundColor:'rgba(91,155,213,0.1)', tension:0.4, fill:true,
+        borderColor:Charts.css('--savings'), backgroundColor:Charts.alpha(Charts.css('--savings'),0.08), tension:0.35, fill:true, pointRadius:0, borderWidth:2,
       }], { scales:{ y:{ ticks:{ callback: v=>`${v}%` } } } });
     },
 
@@ -2181,9 +2524,9 @@ const Views = {
 
     async _renderBreakdown(m,y) {
       const nw = await Analytics.getNeedsWants(m,y);
-      Charts.donut('chart-needs-wants',['Needs','Wants','Untagged'],[nw.needs,nw.wants,nw.untagged],['#4caf82','#e8a838','#555']);
+      Charts.donut('chart-needs-wants',['Needs','Wants','Untagged'],[nw.needs,nw.wants,nw.untagged],[Charts.css('--income'),Charts.css('--warning'),Charts.css('--bg-active')]);
       const fv = await Analytics.getFixedVariable(m,y);
-      Charts.donut('chart-fixed-variable',['Fixed','Variable','Untagged'],[fv.fixed,fv.variable,fv.untagged],['#5b9bd5','#f5a623','#555']);
+      Charts.donut('chart-fixed-variable',['Fixed','Variable','Untagged'],[fv.fixed,fv.variable,fv.untagged],[Charts.css('--savings'),Charts.css('--accent'),Charts.css('--bg-active')]);
       const pm = await Analytics.getPaymentMethods(m,y);
       Charts.donut('chart-payment-methods', pm.map(p=>CONFIG.PAYMENT_LABELS[p.method]||p.method), pm.map(p=>p.amount), pm.map((_,i)=>`hsl(${i*50},55%,55%)`));
       const rec = await Analytics.getRecurring(m,y);
@@ -2220,7 +2563,7 @@ const Views = {
       const goals = await Goals.getAll();
       const grid  = document.getElementById('goals-grid');
       if (!goals.length) {
-        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-state-icon">◎</div><div class="empty-state-title">No goals set</div><div class="empty-state-text">Create savings goals and track your progress.</div><button class="btn btn-primary" onclick="Views.Goals._openGoalModal()">+ Create First Goal</button></div>`;
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-state-icon">${Icon('target')}</div><div class="empty-state-title">No goals set</div><div class="empty-state-text">Create savings goals and track your progress.</div><button class="btn btn-primary" onclick="Views.Goals._openGoalModal()">+ Create First Goal</button></div>`;
         return;
       }
       grid.innerHTML = goals.map(g => {
@@ -2243,7 +2586,7 @@ const Views = {
           ${projected&&pct<100?`<div style="font-size:var(--text-xs);color:var(--text-muted)">Projected: ${projected}</div>`:''}
           <div class="goal-card-actions">
             <button class="btn btn-secondary btn-sm" style="flex:1" onclick="Views.Goals._openContribute(${g.id})">+ Add</button>
-            <button class="btn btn-ghost btn-sm" onclick="Views.Goals._openGoalModal(${g.id})">✎</button>
+            <button class="btn btn-ghost btn-sm" onclick="Views.Goals._openGoalModal(${g.id})" aria-label="Edit">${Icon('pencil')}</button>
           </div>
         </div>`;
       }).join('');
@@ -2313,21 +2656,21 @@ const Views = {
       const rules = await Rules.getAll();
       const list  = document.getElementById('rules-list');
       if (!rules.length) {
-        list.innerHTML = `<div class="empty-state" style="padding:40px"><div class="empty-state-icon">⚙</div><div class="empty-state-title">No rules</div><div class="empty-state-text">Add rules to auto-categorize transactions.</div></div>`;
+        list.innerHTML = `<div class="empty-state" style="padding:40px"><div class="empty-state-icon">${Icon('wand-sparkles')}</div><div class="empty-state-title">No rules</div><div class="empty-state-text">Add rules to auto-categorize transactions.</div></div>`;
         return;
       }
       list.innerHTML = rules.map(r => {
         const cat = State.getCat(r.categoryId);
         return `<div class="rule-row ${r.isActive?'':'inactive'}">
           <div class="rule-pattern">${Utils.esc(r.merchantPattern)}</div>
-          <div class="rule-arrow">→</div>
+          <div class="rule-arrow">${Icon('arrow-right')}</div>
           <div class="rule-category"><span style="background:${cat.color}22;color:${cat.color};padding:2px 6px;border-radius:3px;font-size:var(--text-xs)">${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</span></div>
           <label class="toggle-switch" title="${r.isActive?'Active':'Inactive'}">
             <input type="checkbox" ${r.isActive?'checked':''} onchange="Rules.toggle(${r.id}).then(()=>Views.Rules.refresh())">
             <span class="toggle-slider"></span>
           </label>
-          <button class="btn-icon btn-sm" onclick="Views.Rules._openEdit(${r.id})">✎</button>
-          <button class="btn-icon btn-sm" style="color:var(--danger)" onclick="Views.Rules._delete(${r.id})">✕</button>
+          <button class="btn-icon btn-sm" onclick="Views.Rules._openEdit(${r.id})" aria-label="Edit">${Icon('pencil')}</button>
+          <button class="btn-icon btn-sm" style="color:var(--danger)" onclick="Views.Rules._delete(${r.id})" aria-label="Delete">${Icon('trash-2')}</button>
         </div>`;
       }).join('');
     },
@@ -2464,7 +2807,7 @@ const Views = {
         rows = toImport.map(i=>rows[i]);
       }
       const { imported, skipped } = await CSVImport.importRows(rows, this._mapping, skipDups, applyRules);
-      document.getElementById('csv-result-icon').textContent  = imported>0?'✓':'ℹ';
+      document.getElementById('csv-result-icon').innerHTML  = Icon(imported>0?'circle-check':'info','i-xl');
       document.getElementById('csv-result-title').textContent = `${imported} transactions imported`;
       document.getElementById('csv-result-body').textContent  = `${skipped} rows skipped. Navigate to Transactions to review.`;
       await State.load();
@@ -2489,7 +2832,7 @@ const Views = {
       document.getElementById('restore-json').onclick = () => document.getElementById('restore-file-input').click();
       document.getElementById('restore-file-input').onchange = e => e.target.files[0] && App.importJSON(e.target.files[0]);
       document.getElementById('btn-clear-all').onclick = async () => {
-        const ok = await UI.confirm('This will permanently erase ALL transactions, budgets, goals, and settings. Export a backup first!\n\nType DELETE to confirm.','⚠ Delete All Data');
+        const ok = await UI.confirm('This will permanently erase ALL transactions, budgets, goals, and settings. Export a backup first!\n\nType DELETE to confirm.','Delete all data');
         if (!ok) return;
         const stores = ['transactions','categories','budgets','goals','rules','settings'];
         for (const s of stores) await DB.clear(s);
@@ -2622,6 +2965,19 @@ const Views = {
       document.getElementById('settings-budget-warn').value  = State.getSetting('budgetWarnAt',80);
       this._renderCategories();
 
+      const gp = Rank.prefs();
+      const en = document.getElementById('settings-gamify-enabled');
+      const goal = document.getElementById('settings-gamify-goal');
+      const snd = document.getElementById('settings-gamify-sound');
+      const hap = document.getElementById('settings-gamify-haptics');
+      en.checked = gp.enabled !== false; snd.checked = gp.sound !== false; hap.checked = gp.haptics !== false;
+      goal.value = String(gp.weeklyGoal || 3);
+      [goal, snd, hap].forEach(x => { x.disabled = !en.checked; });
+      en.onchange = () => Rank.setEnabled(en.checked);
+      goal.onchange = async () => { await Rank.savePrefs({ weeklyGoal: Number(goal.value) }); await Rank.check({ quiet: true }); UI.toast('Weekly goal saved','success'); };
+      snd.onchange = async () => { await Rank.savePrefs({ sound: snd.checked }); if (snd.checked) Rank.chime(2); };
+      hap.onchange = async () => { await Rank.savePrefs({ haptics: hap.checked }); if (hap.checked) Rank.buzz(); };
+
       document.querySelectorAll('.accent-preset').forEach(el => {
         el.classList.toggle('active', el.dataset.accent === State.getSetting('accent',CONFIG.DEFAULT_ACCENT));
         el.onclick = () => App.setAccent(el.dataset.accent);
@@ -2636,8 +2992,8 @@ const Views = {
           <div class="category-item-icon">${Utils.esc(c.icon)}</div>
           <div class="category-item-name">${Utils.esc(c.name)}</div>
           ${c.isCustom?`<div class="category-item-badge">custom</div>
-            <button class="btn-icon btn-sm" onclick="Views.Settings._editCat(${c.id})">✎</button>
-            <button class="btn-icon btn-sm" style="color:var(--danger)" onclick="Views.Settings._deleteCat(${c.id})">✕</button>`:''}
+            <button class="btn-icon btn-sm" onclick="Views.Settings._editCat(${c.id})" aria-label="Edit">${Icon('pencil')}</button>
+            <button class="btn-icon btn-sm" style="color:var(--danger)" onclick="Views.Settings._deleteCat(${c.id})" aria-label="Delete">${Icon('trash-2')}</button>`:''}
         </div>`).join('');
     },
 
@@ -2684,6 +3040,90 @@ const Views = {
   },
 };
 
+// ── REWARDS ─────────────────────────────────────────────────────────
+Views.Rewards = {
+  async render() {
+    const on = Rank.enabled();
+    document.getElementById('rewards-off').classList.toggle('hidden', on);
+    const body = document.getElementById('rewards-body');
+    if (!on) { body.innerHTML = ''; return; }
+    const d = Rank.data || await Rank.refresh();
+    const s = d.daily, w = d.weekly;
+    const earned = d.badges.filter(b => b.tier > 0).length;
+    const titleId = Rank.prefs().title || '';
+    const unlocked = d.titles.filter(t => t.unlocked);
+    const n = v => Number(v).toLocaleString('en-US');
+
+    body.innerHTML = `
+      <section class="card rw-hero">
+        <div class="rw-dial">${Rank.dial(d, 112)}</div>
+        <div class="rw-id">
+          <div class="rw-kicker">Level ${d.level}</div>
+          <h2 class="rw-rank">${Utils.esc(d.rank.name)}</h2>
+          <p class="rw-blurb">${Utils.esc(d.rank.blurb)}</p>
+          <div class="xp-bar xp-bar-lg"><i style="width:${Math.round(d.pct * 100)}%"></i></div>
+          <div class="rw-xp"><span><b>${n(d.xp)}</b> XP</span><span>${d.level >= 99 ? 'Top level' : `${n(d.span - d.into)} XP to level ${d.level + 1}`}</span></div>
+          <label class="rw-title">Title
+            <select class="filter-select" id="rw-title-select" onchange="Rank.setTitle(this.value)">
+              <option value="">None</option>
+              ${unlocked.map(t => `<option value="${t.id}"${t.id === titleId ? ' selected' : ''}>${Utils.esc(t.name)}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="rw-stats">
+          <div class="rw-stat"><span>${Icon('flame')} Day streak</span><b>${s.current}</b><small>Best ${s.longest}${s.bank ? ` · ${s.bank} freeze${s.bank > 1 ? 's' : ''} saved` : ''}</small></div>
+          <div class="rw-stat"><span>${Icon('calendar-days')} This week</span><b>${w.thisWeek}<em>/${w.goal}</em></b><small>${w.current ? `${w.current} week${w.current > 1 ? 's' : ''} in a row` : 'days with bookkeeping'}</small></div>
+          <div class="rw-stat"><span>${Icon('award')} Awards</span><b>${earned}<em>/${d.badges.length}</em></b><small>${d.badges.reduce((a, b) => a + b.tier, 0)} tiers earned</small></div>
+        </div>
+      </section>
+
+      <div class="rw-grid">
+        <section class="card">
+          <div class="card-header"><div class="card-title">This week's quests</div><span class="muted">New quests every Monday</span></div>
+          ${Rank.weekDots(d)}
+          <div class="rw-quests">${d.quests.map(q => Rank.questRow(q)).join('')}</div>
+          <div class="rw-quest-foot">
+            ${s.todayDone ? `<span class="muted">${Icon('circle-check')} Today is logged</span>` : `<button class="btn btn-secondary btn-sm" onclick="Rank.checkIn()">${Icon('calendar-check')} Nothing to log today</button>`}
+            <span class="muted">All three: +${40} XP</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header"><div class="card-title">Rank road</div><span class="muted">${d.rank.next ? `${Utils.esc(d.rank.next.name)} at level ${d.rank.next.min}` : 'Top rank'}</span></div>
+          <ol class="road">
+            ${Gamify.RANKS.map((r, i) => `<li class="${i < d.rank.index ? 'passed' : i === d.rank.index ? 'here' : ''}">
+              <span class="road-dot metal-${r.metal}">${i <= d.rank.index ? Icon('check') : ''}</span>
+              <span class="road-name"><b>${Utils.esc(r.name)}</b><small>${Utils.esc(r.blurb)}</small></span>
+              <span class="road-lv">Lv ${r.min}</span></li>`).join('')}
+          </ol>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-header"><div class="card-title">Awards</div><span class="muted">Bronze, silver, gold, platinum</span></div>
+        <div class="awards">
+          ${d.badges.map(b => `<div class="award${b.tier ? '' : ' locked'}">
+            ${Rank.disc(b)}
+            <div class="award-body">
+              <b>${Utils.esc(b.name)}</b>
+              <small>${Utils.esc(b.desc)}</small>
+              <div class="award-prog"><span class="xp-bar"><i style="width:${Math.round(b.pct * 100)}%"></i></span>
+                <em>${b.next ? `${n(b.value)} / ${n(b.next)}` : `${n(b.value)} · max`}</em></div>
+            </div>
+            <span class="award-tier">${b.tierName || 'Locked'}</span>
+          </div>`).join('')}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header"><div class="card-title">How XP works</div></div>
+        <p class="rw-note">XP comes from keeping your records and planning on purpose. It never depends on how much you earn, have or spend, and each kind has a daily cap, so a big import counts as one good day of bookkeeping.</p>
+        <div class="xp-rules">${Gamify.RULES_TEXT.map(([ic, what, xp]) => `<div class="xp-rule">${Icon(ic)}<span>${Utils.esc(what)}</span><b>${Utils.esc(xp)}</b></div>`).join('')}</div>
+        <p class="rw-note">A day streak grows with any bookkeeping, and every 7 days in a row saves a freeze (up to 2) that covers a missed day for you. Turn rewards off any time in Settings.</p>
+      </section>`;
+  },
+};
+
 // ═══ 18. APP ══════════════════════════════════════════════════════════
 const App = {
   navigate(view) { Router.navigate(view); },
@@ -2692,8 +3132,10 @@ const App = {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('pw_theme', theme);
     State.setSetting('theme', theme);
-    const icons = { dark: '🌙', ambient: '🕯️', light: '☀️' };
-    document.getElementById('btn-theme-toggle').textContent = icons[theme] || icons.dark;
+    const icons = { dark: 'moon', ambient: 'sun-moon', light: 'sun' };
+    document.getElementById('btn-theme-toggle').innerHTML = Icon(icons[theme] || icons.dark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) setTimeout(() => meta.setAttribute('content', Charts.css('--bg-base', '#0b0b0d')), 0);
     document.getElementById('settings-theme-dark').classList.toggle('active',    theme==='dark');
     document.getElementById('settings-theme-ambient').classList.toggle('active', theme==='ambient');
     document.getElementById('settings-theme-light').classList.toggle('active',   theme==='light');
@@ -2743,6 +3185,7 @@ const App = {
       if (!ok) return;
       await DB.importAll(data);
       await State.load();
+      await Rank.check({ quiet: true });
       UI.toast(`Restored ${data.transactions?.length||0} transactions`,'success');
       Router.navigate('dashboard');
     } catch(e) {
@@ -3025,7 +3468,7 @@ const App = {
       }
       if (gPressed) {
         gPressed=false; clearTimeout(gTimer);
-        const map={d:'dashboard',t:'transactions',b:'budget',a:'analytics',g:'goals',r:'reports',i:'import-export',s:'settings'};
+        const map={d:'dashboard',t:'transactions',b:'budget',a:'analytics',g:'goals',r:'reports',i:'import-export',s:'settings',w:'rewards'};
         const v=map[e.key.toLowerCase()];
         if(v) Router.navigate(v);
       }
@@ -3041,6 +3484,7 @@ const App = {
   async init() {
     try {
       await DB.init();
+      Rank.install();
       await Categories.init();
       await Rules.init();
       await State.load();
@@ -3056,6 +3500,7 @@ const App = {
       if (created > 0) UI.toast(`${created} recurring transaction${created!==1?'s':''} added for this month`,'info');
 
       this._bindGlobal();
+      await Rank.check({ quiet: true });
       Router.init();
 
       // Register service worker
