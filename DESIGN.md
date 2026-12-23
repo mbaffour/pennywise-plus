@@ -58,6 +58,8 @@ bounces or throws confetti. Every element earns its place.
 
 - Desktop: 240px sidebar, content up to 1120px. Phone (≤768px): top bar with rank chip, bottom tab bar, dialogs as bottom sheets.
 - Home leads with the month: **Left to spend** (or net saved when there's no budget) beside the **player card**, then the four totals.
+- With a budget set, Home draws the month's running spend against an even pace to it.
+- A new install shows only the welcome and setup steps. On phones the top bar names the page, so the page does not repeat it, and transaction filters fold behind one button.
 - Lists are rows with hairlines inside one card.
 
 ## Icons
@@ -73,4 +75,6 @@ data and stay as they chose them.
 - XP rewards **the habit, never the money**: recording, tagging, planning, saving on purpose. Nothing scales with income, balance or spending, and every source has a daily cap.
 - A month only counts as "under budget" if it was tracked on at least 6 days, so not logging never looks like not spending.
 - Streaks forgive: a "Nothing to log today" check-in keeps a no-spend day lit, and every 7 days in a row saves a freeze (max 2).
+- The streak's flame has four stages by colour (1, 7, 30 and 100 days: `--flame-*`). It is a look, not a bonus, so no XP is tied to it.
+- Rewards names the single closest reward (`nextUp()` in `gamify.js`), so there is always one clear next step.
 - Celebrations are a plain card with a short chime and a light buzz, once per level or award tier. Sound and vibration can be turned off, and so can the whole layer.

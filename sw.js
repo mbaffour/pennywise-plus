@@ -1,4 +1,4 @@
-const CACHE = 'pennywise-v4-rank';
+const CACHE = 'pennywise-v5-flame';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './gamify.js', './icons.js', './manifest.json', './logo.png',
   './vendor/chart.umd.js', './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
@@ -7,8 +7,10 @@ const ASSETS = [
 self.addEventListener('install', e => {
   // Cache each asset independently so one failed request (e.g. a cross-origin
   // CDN that is offline) does not abort the entire precache like addAll would.
+  // `reload` skips the browser's HTTP cache: GitHub Pages sends max-age=600, so
+  // a plain add() can write the previous release's files into the new cache.
   e.waitUntil(caches.open(CACHE).then(c =>
-    Promise.allSettled(ASSETS.map(a => c.add(a)))
+    Promise.allSettled(ASSETS.map(a => c.add(new Request(a, { cache: 'reload' }))))
   ).catch(() => {}));
   self.skipWaiting();
 });

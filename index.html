@@ -141,7 +141,7 @@
           type="text"
           class="quick-entry-input"
           id="quick-entry-input"
-          placeholder='Quick add: "47.50 groceries" or "netflix 15.99 subscription" — press Enter'
+          placeholder='Quick add: "47.50 groceries"'
           aria-label="Quick add transaction"
           autocomplete="off"
         >
@@ -208,6 +208,7 @@
             <div class="hero-meta" id="hero-meta">Set a monthly budget to see what's left.</div>
             <div class="hero-bar" aria-hidden="true"><div class="hero-bar-fill" id="hero-bar-fill" style="width:0%"></div></div>
             <div class="hero-foot" id="hero-foot"></div>
+            <div class="hero-pace hidden" id="hero-pace"></div>
           </section>
           <section class="card player-card hidden" id="player-card" aria-label="Your rank"></section>
         </div>
@@ -378,11 +379,12 @@
         </div>
 
         <!-- Filters -->
-        <div class="filter-bar">
+        <div class="filter-bar" id="tx-filter-bar">
           <div class="filter-search">
             <span class="filter-search-icon"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></span>
             <input type="text" id="tx-search" placeholder="Search vendor, notes, tags…" aria-label="Search transactions">
           </div>
+          <button class="btn btn-secondary filter-toggle" id="btn-tx-filters" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list-filter"/></svg> Filters <b id="tx-filter-count"></b></button>
           <select class="filter-select" id="tx-filter-month" aria-label="Filter by month">
             <option value="">All months</option>
           </select>
@@ -399,7 +401,7 @@
             <option value="cash">Cash</option>
             <option value="debit">Debit</option>
             <option value="credit">Credit</option>
-            <option value="bank">Bank Transfer</option>
+            <option value="bank">Bank transfer</option>
             <option value="other">Other</option>
           </select>
           <input type="date" class="filter-select" id="tx-filter-date-start" aria-label="From date" title="From date">
@@ -467,7 +469,7 @@
             <canvas class="budget-gauge-canvas" id="budget-gauge" width="120" height="120"></canvas>
           </div>
           <div class="budget-overall-stats">
-            <div class="budget-overall-title">Overall Monthly Budget</div>
+            <div class="budget-overall-title">Overall monthly budget</div>
             <div class="budget-overall-row">
               <div class="budget-overall-item">
                 <span class="budget-overall-item-label">Budgeted</span>
@@ -482,7 +484,7 @@
                 <span class="budget-overall-item-value" id="budget-total-remaining">$—</span>
               </div>
               <div class="budget-overall-item">
-                <span class="budget-overall-item-label">Days Left</span>
+                <span class="budget-overall-item-label">Days left</span>
                 <span class="budget-overall-item-value" id="budget-days-left">—</span>
               </div>
             </div>
@@ -491,7 +493,7 @@
 
         <!-- Category Budgets -->
         <div class="card-header" style="margin-bottom:16px">
-          <span class="label-caps">Category Budgets</span>
+          <span class="label-caps">Category budgets</span>
           <button class="btn btn-secondary btn-sm" id="btn-add-budget"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Category budget</button>
         </div>
         <div class="budget-list" id="budget-list">
@@ -722,7 +724,7 @@
 
         <!-- Test Results -->
         <div class="hidden" id="rules-test-results" style="margin-top:16px">
-          <div class="label-caps" style="margin-bottom:8px">Test Results (last 30 days)</div>
+          <div class="label-caps" style="margin-bottom:8px">Test results (last 30 days)</div>
           <div id="rules-test-body"></div>
         </div>
       </div>
@@ -744,7 +746,7 @@
 
           <!-- Left: CSV Import Wizard -->
           <div>
-            <div class="label-caps" style="margin-bottom:16px">CSV Import</div>
+            <div class="label-caps" style="margin-bottom:16px">CSV import</div>
 
             <!-- Step indicator -->
             <div class="wizard-steps" id="wizard-steps">
@@ -838,12 +840,12 @@
 
           <!-- Right: Export & Data Management -->
           <div>
-            <div class="label-caps" style="margin-bottom:16px">Export & Backup</div>
+            <div class="label-caps" style="margin-bottom:16px">Export and backup</div>
             <div class="export-options">
               <div class="export-option" id="export-json">
                 <div class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-hard-drive-download"/></svg></div>
                 <div class="export-option-body">
-                  <div class="export-option-title">Export JSON Backup</div>
+                  <div class="export-option-title">Export JSON backup</div>
                   <div class="export-option-desc">Full backup including all transactions, budgets, goals, and settings</div>
                 </div>
                 <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
@@ -851,7 +853,7 @@
               <div class="export-option" id="export-csv">
                 <div class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-file-spreadsheet"/></svg></div>
                 <div class="export-option-body">
-                  <div class="export-option-title">Export Transactions CSV</div>
+                  <div class="export-option-title">Export transactions CSV</div>
                   <div class="export-option-desc">All transactions in spreadsheet-friendly format</div>
                 </div>
                 <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
@@ -913,12 +915,12 @@
 
         <div class="report-controls">
           <div>
-            <div class="label-caps" style="margin-bottom:6px">Report Type</div>
+            <div class="label-caps" style="margin-bottom:6px">Report type</div>
             <select class="filter-select" id="report-type" aria-label="Report type">
-              <option value="monthly">Monthly Summary</option>
-              <option value="quarterly">Quarterly Summary</option>
-              <option value="annual">Annual Overview</option>
-              <option value="custom">Custom Date Range</option>
+              <option value="monthly">Monthly summary</option>
+              <option value="quarterly">Quarterly summary</option>
+              <option value="annual">Annual overview</option>
+              <option value="custom">Custom date range</option>
             </select>
           </div>
           <div id="report-month-selector">
@@ -1189,7 +1191,7 @@
           <option value="debit">Debit</option>
           <option value="credit">Credit</option>
           <option value="cash">Cash</option>
-          <option value="bank">Bank Transfer</option>
+          <option value="bank">Bank transfer</option>
           <option value="other">Other</option>
         </select>
       </div>
@@ -1265,7 +1267,7 @@
       <button class="btn-icon modal-close" data-modal="budget" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
-      <div class="form-group">
+      <div class="form-group" id="budget-category-group">
         <label class="form-label" for="budget-category">Category</label>
         <select class="form-select" id="budget-category"></select>
       </div>
@@ -1374,7 +1376,7 @@
         <button class="btn btn-danger btn-sm hidden" id="btn-rule-delete">Delete</button>
       </div>
       <button class="btn btn-secondary modal-close" data-modal="rule">Cancel</button>
-      <button class="btn btn-primary" id="btn-rule-save">Save Rule</button>
+      <button class="btn btn-primary" id="btn-rule-save">Save rule</button>
     </div>
   </div>
 </div>
@@ -1440,7 +1442,7 @@
 <div class="shortcut-overlay" id="shortcut-overlay" onclick="this.classList.remove('open')">
   <div class="shortcut-panel" onclick="event.stopPropagation()">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-      <h3 style="margin:0">Keyboard Shortcuts</h3>
+      <h3 style="margin:0">Keyboard shortcuts</h3>
       <button class="btn-icon" onclick="document.getElementById('shortcut-overlay').classList.remove('open')" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="shortcut-row"><span class="shortcut-desc">New transaction</span><div class="shortcut-keys"><kbd class="kbd">N</kbd></div></div>

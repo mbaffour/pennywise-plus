@@ -72,6 +72,12 @@
   --gold:           #e9bd4c;
   --platinum:       #9fe3dc;
 
+  /* The streak's flame, by stage: 1, 7, 30 and 100 days */
+  --flame-kindled:  var(--accent);
+  --flame-roaring:  #ff7a45;
+  --flame-blue:     #62a9ec;
+  --flame-eternal:  #f5f5f7;
+
   --shadow-pop:     0 12px 40px rgba(0, 0, 0, 0.45);
 
   /* --- LAYOUT --- */
@@ -110,6 +116,7 @@
   --radius-btn: 12px;   /* buttons */
   --radius-lg:  16px;   /* cards */
   --radius-xl:  20px;   /* sheets, dialogs */
+  --radius-pill: 999px; /* switches, chips */
 
   /* --- TRANSITIONS --- */
   --t-fast:  120ms ease;
@@ -157,6 +164,9 @@
   --silver:         #7d8594;
   --gold:           #c39418;
   --platinum:       #3ba89d;
+  --flame-roaring:  #d9531e;
+  --flame-blue:     #2f7fcf;
+  --flame-eternal:  #16161a;
   --shadow-pop:     0 12px 40px rgba(20, 20, 30, 0.14);
   color-scheme: light;
 }
@@ -546,7 +556,7 @@ ul, ol { list-style: none; }
   margin-top: 2px;
 }
 
-.view-actions { display: flex; align-items: center; gap: var(--sp-2); }
+.view-actions { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 
 /* ── 12. Buttons ─────────────────────────────────────────────── */
 .btn {
@@ -2714,3 +2724,89 @@ select:disabled { opacity: .5; }
 }
 @keyframes sheetIn { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media print { .player-card, .rank-chip, .xp-pop, .hero-grid .player-card { display: none !important; } }
+
+/* ── v2.1: flame stages, closest reward, spending pace, folded filters ── */
+.flame { display: inline-grid; place-items: center; color: var(--flame, var(--accent)); }
+.flame .i { fill: currentColor; }
+.flame.low .i { fill: none; }
+.flame-kindled { --flame: var(--flame-kindled); }
+.flame-roaring { --flame: var(--flame-roaring); }
+.flame-blue    { --flame: var(--flame-blue); }
+.flame-eternal { --flame: var(--flame-eternal); }
+.rw-stat span.flame { color: var(--flame); }
+.flame-lg .i  { width: 30px; height: 30px; }
+.flame-big .i { width: 96px; height: 96px; stroke-width: 1.2; }
+.pc-streak.lit { color: var(--flame); background: color-mix(in srgb, var(--flame) 13%, transparent); }
+.rank-chip.lit .rank-chip-streak { color: var(--flame); }
+.rank-chip.lit .rank-chip-streak .i { fill: currentColor; }
+
+.rw-flame { border-top: 1px solid var(--border-subtle); margin-top: var(--sp-4); padding-top: var(--sp-4); }
+.flame-ladder { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: var(--sp-3); }
+.flame-ladder li { display: grid; justify-items: center; gap: 2px; text-align: center; color: var(--text-secondary); }
+.flame-ladder .flame .i { width: 28px; height: 28px; }
+.flame-ladder b { font-size: var(--text-xs); font-weight: 600; margin-top: 4px; }
+.flame-ladder small { font-size: var(--text-xs); }
+.flame-ladder li:not(.on) .flame { color: var(--border-strong); }
+.flame-ladder li:not(.on) .flame .i { fill: none; }
+.flame-ladder li.on b { color: var(--text-primary); }
+
+.next-up {
+  grid-column: 1 / -1; width: 100%;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; justify-items: stretch;
+  border-top: 1px solid var(--border-subtle); padding-top: var(--sp-4);
+}
+.next-up .flame { justify-self: center; }
+.next-up-title { font-size: var(--text-sm); color: var(--text-secondary); }
+.next-up-title b { color: var(--text-primary); font-weight: 600; }
+
+.stat-trend.good { color: var(--income); }
+.stat-trend.bad  { color: var(--expense); }
+
+.hero-pace { margin-top: auto; padding-top: var(--sp-4); }
+.hero-pace.hidden { display: none; }
+.pace-plot { position: relative; height: 104px; border-bottom: 1px solid var(--border-subtle); }
+.pace-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pace-line { fill: none; stroke: var(--text-primary); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pace-area { fill: var(--text-primary); opacity: .06; }
+.pace-even { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.pace-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--text-primary); box-shadow: 0 0 0 3px var(--bg-surface); }
+.pace-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: var(--text-xs); color: var(--text-secondary); }
+.pace-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pace-key { width: 14px; border-top: 2px solid var(--text-primary); }
+.pace-key.even { border-top: 2px dashed var(--text-muted); }
+
+/* A new install sees the welcome and setup steps, not empty charts */
+#view-dashboard.is-new .view-header,
+#view-dashboard.is-new .hero-grid,
+#view-dashboard.is-new .stat-grid,
+#view-dashboard.is-new .split-card,
+#view-dashboard.is-new .dashboard-grid { display: none; }
+
+.filter-toggle { display: none; }
+.filter-toggle b:empty { display: none; }
+.filter-toggle b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--text-primary); color: var(--bg-base); font-size: var(--text-xs); line-height: 18px; }
+.budget-overall-title { font-size: var(--text-md); font-weight: 650; color: var(--text-primary); margin-bottom: var(--sp-3); }
+
+@media screen and (max-width: 768px) {
+  .view-actions { margin-left: 0; }
+  /* The top bar already names the page */
+  .view:not(#view-dashboard) .view-title { display: none; }
+  .view:not(#view-dashboard) .view-header { flex-direction: row; justify-content: space-between; align-items: center; margin-bottom: var(--sp-4); }
+  .filter-bar { gap: 8px; }
+  .filter-search { min-width: 0; flex: 1 1 55%; }
+  .filter-search input { min-height: 40px; }
+  .filter-toggle { display: inline-flex; }
+  .filter-bar > .filter-select { display: none; flex: 1 1 calc(50% - 4px); min-width: 0; min-height: 40px; }
+  .filter-bar.open > .filter-select { display: block; }
+  .budget-overall { padding: var(--sp-5); gap: var(--sp-3); align-items: stretch; }
+  .budget-gauge-wrap { align-self: center; margin: -8px 0 -24px; }
+  .budget-overall-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+  .pace-plot { height: 84px; }
+  .next-up { grid-template-columns: 44px minmax(0, 1fr); }
+  .next-up-title { grid-column: 2; }
+}
+
+/* A celebration owns the screen: toasts wait behind it instead of covering the card. */
+body:has(#modal-celebrate-backdrop.open) .toast-stack { z-index: calc(var(--z-modal) - 1); }
+body:has(#modal-celebrate-backdrop.open) .xp-pop { visibility: hidden; }
+.xp-pop { white-space: nowrap; }
