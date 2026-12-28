@@ -918,8 +918,10 @@
           <div>
             <div class="label-caps" style="margin-bottom:6px">Report type</div>
             <select class="filter-select" id="report-type" aria-label="Report type">
-              <option value="monthly">Monthly summary</option>
+              <option value="weekly">Weekly summary</option>
+              <option value="monthly" selected>Monthly summary</option>
               <option value="quarterly">Quarterly summary</option>
+              <option value="half">Half-year summary</option>
               <option value="annual">Annual overview</option>
               <option value="custom">Custom date range</option>
             </select>
@@ -927,6 +929,10 @@
           <div id="report-month-selector">
             <div class="label-caps" style="margin-bottom:6px">Period</div>
             <select class="filter-select" id="report-month" aria-label="Report month"></select>
+          </div>
+          <div id="report-period-selector" style="display:none">
+            <div class="label-caps" style="margin-bottom:6px">Period</div>
+            <select class="filter-select" id="report-period" aria-label="Report period"></select>
           </div>
           <div id="report-custom-range" style="display:none;gap:8px">
             <div>

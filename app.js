@@ -2910,31 +2910,68 @@ const Views = {
       }
       document.getElementById('report-month').onchange = () => Fun.headline('reports');
       Fun.headline('reports');
-      document.getElementById('report-type').onchange = e => {
-        document.getElementById('report-month-selector').style.display = e.target.value==='custom'?'none':'';
-        document.getElementById('report-custom-range').style.display   = e.target.value==='custom'?'flex':'none';
+      const type = document.getElementById('report-type'), show = (id, on) => { document.getElementById(id).style.display = on ? (id === 'report-custom-range' ? 'flex' : '') : 'none'; };
+      type.onchange = () => {
+        show('report-month-selector', type.value === 'monthly');
+        show('report-custom-range', type.value === 'custom');
+        show('report-period-selector', !['monthly', 'custom'].includes(type.value));
+        this.periods = this.periodsFor(type.value);
+        document.getElementById('report-period').innerHTML = this.periods.map((p, i) => `<option value="${i}">${Utils.esc(p.label)}</option>`).join('');
       };
+      type.onchange();
+    },
+
+    /** Weeks, quarters, half years or years, the newest first. */
+    periodsFor(type) {
+      if (type === 'weekly') return Array.from({ length: 26 }, (_, i) => {
+        const { start, end } = Utils.weekBounds(-i), span = `${Utils.fmtDate(start, 'short')} to ${Utils.fmtDate(end, 'short')}`;
+        return { start, end, label: i === 0 ? `This week, ${span}` : i === 1 ? `Last week, ${span}` : span };
+      });
+      const long = { quarterly: 3, half: 6, annual: 12 }[type];
+      if (!long) return [];
+      const now = new Date(), first = Math.floor(now.getMonth() / long) * long;
+      return Array.from({ length: { 3: 8, 6: 6, 12: 5 }[long] }, (_, i) => {
+        const from = new Date(now.getFullYear(), first - i * long, 1), to = new Date(from.getFullYear(), from.getMonth() + long, 0);
+        const name = d => d.toLocaleDateString('en-US', { month: 'long' });
+        return { start: Utils._toIso(from), end: Utils._toIso(to), months: long, label: long === 12 ? `${from.getFullYear()}` : `${name(from)} to ${name(to)} ${from.getFullYear()}` };
+      });
+    },
+
+    /** What to hold it against. One still going on is compared with as many days of the one before. */
+    periodBefore({ start, end, months }) {
+      const at = d => new Date(d + 'T00:00:00'), day = 864e5, a = at(start), open = end > Utils.today();
+      const last = new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1), length = Math.round((at(end) - a) / day) + 1;
+      const from = months ? new Date(a.getFullYear(), a.getMonth() - months, 1) : new Date(a.getFullYear(), a.getMonth(), a.getDate() - length);
+      const gone = Math.round((at(Utils.today()) - a) / day), upTo = new Date(from.getFullYear(), from.getMonth(), from.getDate() + gone);
+      return { start: Utils._toIso(from), end: Utils._toIso(open && upTo < last ? upTo : last), open };
     },
 
     async generate() {
       const type = document.getElementById('report-type').value;
-      let m,y,startDate,endDate,title;
+      let m,y,startDate,endDate,title,period;
       if (type==='custom') {
         startDate = document.getElementById('report-date-from').value;
         endDate   = document.getElementById('report-date-to').value;
         if (!startDate||!endDate){UI.toast('Select a date range','warning');return;}
         title = `${Utils.fmtDate(startDate)} — ${Utils.fmtDate(endDate)}`;
-      } else {
-        const [ry,rm] = document.getElementById('report-month').value.split('-').map(Number);
-        m=rm;y=ry;
+        if (startDate > endDate) [startDate, endDate] = [endDate, startDate];
+        title = `${Utils.fmtDate(startDate)} — ${Utils.fmtDate(endDate)}`;
+        period = { start: startDate, end: endDate };
+      } else if (type === 'monthly') {
+        [y, m] = document.getElementById('report-month').value.split('-').map(Number);
         title = Utils.monthLabel(m,y);
-        const span = (from, to) => { startDate = `${y}-${String(from).padStart(2,'0')}-01`; endDate = `${y}-${String(to).padStart(2,'0')}-${Utils.daysInMonth(to,y)}`; };
-        if (type === 'quarterly') { const q = Math.ceil(m / 3); span(q * 3 - 2, q * 3); title = `Quarter ${q}, ${y}`; }
-        if (type === 'annual') { span(1, 12); title = `${y}`; }
+        const mm = String(m).padStart(2, '0');
+        period = { start: `${y}-${mm}-01`, end: `${y}-${mm}-${Utils.daysInMonth(m, y)}`, months: 1 };
+      } else {
+        period = this.periods[Number(document.getElementById('report-period').value)];
+        title = period.label;
       }
+      startDate = period.start; endDate = period.end;
+      const was = this.periodBefore(period), earlier = await Transactions.getByDateRange(was.start, was.end);
+      const before = earlier.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
       document.getElementById('btn-print-report').classList.remove('hidden');
 
-      const txs   = startDate ? await Transactions.getByDateRange(startDate,endDate) : await Transactions.getByYearMonth(m,y);
+      const txs   = await Transactions.getByDateRange(startDate,endDate);
       const exp   = txs.filter(t=>t.type==='expense');
       const inc   = txs.filter(t=>t.type==='income');
       const totalExp = exp.reduce((s,t)=>s+t.amount,0);
@@ -2953,6 +2990,12 @@ const Views = {
       const topVendors = Object.entries(vendorMap).map(([v,a])=>({v,a})).sort((a,b)=>b.a-a.a).slice(0,10);
       const topTx = [...exp].sort((a,b)=>b.amount-a.amount).slice(0,5);
 
+      // Longer reports say how each month went. Months without a record are left out, since nothing is known about them.
+      const byMonth = {};
+      if (type !== 'monthly') txs.forEach(t => { const row = byMonth[t.date.slice(0, 7)] ??= { inc: 0, exp: 0 }; if (t.type === 'income') row.inc += t.amount; if (t.type === 'expense') row.exp += t.amount; });
+      const months = Object.keys(byMonth).sort(), change = totalExp - before;
+      const versus = !earlier.length ? '' : Math.abs(change) < 0.005 ? 'The same as before' : `${Utils.fmt(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${was.open ? 'by this point last time' : 'the time before'}`;
+
       const preview = document.getElementById('report-preview');
       preview.innerHTML = `<div class="report-doc" id="report-doc">
         <div class="report-doc-header">
@@ -2964,12 +3007,20 @@ const Views = {
           <div class="report-section-title">Summary</div>
           <div class="report-stat-row">
             <div class="report-stat"><span class="report-stat-label">Total Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
-            <div class="report-stat"><span class="report-stat-label">Total Expenses</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Total Expenses</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
             <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${Utils.fmt(net)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Savings Rate</span><span class="report-stat-value">${rate.toFixed(1)}%</span></div>
             <div class="report-stat"><span class="report-stat-label">Transactions</span><span class="report-stat-value">${txs.length}</span></div>
           </div>
         </div>
+
+        ${months.length > 1 ? `<div class="report-section">
+          <div class="report-section-title">Month by Month</div>
+          <table class="data-table" style="font-size:var(--text-sm)">
+            <thead><tr><th>Month</th><th>Income</th><th>Spent</th><th>Kept</th></tr></thead>
+            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${Utils.monthLabel(mm, yy)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
+          </table>
+        </div>` : ''}
 
         <div class="report-section">
           <div class="report-section-title">Spending by Category</div>

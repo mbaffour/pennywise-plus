@@ -12,6 +12,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 
 - **Rewards** — a rank that grows with the habit: XP, coin ranks from Penny to Platinum, day and week streaks with freezes, three weekly quests, 11 tiered awards and titles. XP comes from keeping records and planning, never from how much you earn or spend. Switch it off in Settings.
 - **Month story** — tap through your month: your regular place, your biggest buy, days with nothing spent and what you kept. It is on Home and in Reports
+- **Reports** — weekly, monthly, quarterly, half-year and yearly summaries, each held against the one before, to print or save as a PDF
 - **A jar for every goal** — drop coins in and watch it fill, with a trophy and a shower of coins when you get there
 - **Tap an emoji to categorise** — the add form shows the categories you use most, and folds the rest away
 - **Left to spend** — Home leads with what's left of this month's budget and a safe daily amount, with a jar of coins that empties as you spend, beside your rank. The card is green on pace, amber ahead of pace and red over budget
