@@ -2993,7 +2993,9 @@ const Views = {
       // Longer reports say how each month went. Months without a record are left out, since nothing is known about them.
       const byMonth = {};
       if (type !== 'monthly') txs.forEach(t => { const row = byMonth[t.date.slice(0, 7)] ??= { inc: 0, exp: 0 }; if (t.type === 'income') row.inc += t.amount; if (t.type === 'expense') row.exp += t.amount; });
-      const months = Object.keys(byMonth).sort(), change = totalExp - before;
+      // Amounts are shown without a sign elsewhere, but more going out than coming in must not look like money kept.
+      const signed = v => (v < -0.004 ? '−' : '') + Utils.fmt(Math.abs(v));
+      const months = Object.keys(byMonth).sort(), oneYear = months[0]?.slice(0, 4) === months[months.length - 1]?.slice(0, 4), change = totalExp - before;
       const versus = !earlier.length ? '' : Math.abs(change) < 0.005 ? 'The same as before' : `${Utils.fmt(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${was.open ? 'by this point last time' : 'the time before'}`;
 
       const preview = document.getElementById('report-preview');
@@ -3008,7 +3010,7 @@ const Views = {
           <div class="report-stat-row">
             <div class="report-stat"><span class="report-stat-label">Total Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Total Expenses</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
-            <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${Utils.fmt(net)}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${signed(net)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Savings Rate</span><span class="report-stat-value">${rate.toFixed(1)}%</span></div>
             <div class="report-stat"><span class="report-stat-label">Transactions</span><span class="report-stat-value">${txs.length}</span></div>
           </div>
@@ -3016,9 +3018,9 @@ const Views = {
 
         ${months.length > 1 ? `<div class="report-section">
           <div class="report-section-title">Month by Month</div>
-          <table class="data-table" style="font-size:var(--text-sm)">
+          <table class="data-table by-month" style="font-size:var(--text-sm)">
             <thead><tr><th>Month</th><th>Income</th><th>Spent</th><th>Kept</th></tr></thead>
-            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${Utils.monthLabel(mm, yy)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
+            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${new Date(yy, mm - 1, 1).toLocaleDateString('en-US', oneYear ? { month: 'short' } : { month: 'short', year: '2-digit' })}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${signed(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
           </table>
         </div>` : ''}
 
