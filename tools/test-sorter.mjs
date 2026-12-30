@@ -35,4 +35,16 @@ test('your own categories by name', () => {
 });
 test('income', () => { assert.equal(go('2100 paycheck', { type: 'income' }), 'Income'); assert.equal(go('200 gift income', { type: 'income' }), 'Income'); });
 test('nothing to go on', () => { assert.equal(go('12'), 'Miscellaneous'); assert.equal(go('12 zzz'), 'Miscellaneous'); });
+test('the amount, the day and the direction', () => {
+  const T = '2026-12-30'; // a Wednesday
+  const bad = [], says = (text) => { const r = S.read(text, T); return r ? [r.type === 'income' ? 'in' : 'out', r.amount, r.rest || '-', r.date?.slice(5), r.pay, r.tags[0] && `#${r.tags[0]}`].filter(Boolean).join(' ') : 'none'; };
+  for (const [text, want] of Object.entries({
+    '47.50 groceries': 'out 47.5 groceries', '2 pizzas 24': 'out 24 2 pizzas', '24 2 pizzas': 'out 24 2 pizzas', 'lunch with 3 friends 45': 'out 45 lunch with 3 friends', '45 lunch with 3 friends': 'out 45 lunch with 3 friends', '7 eleven 12.50': 'out 12.5 7 eleven', '12.50 7 eleven': 'out 12.5 7 eleven', 'iphone 15 case 20': 'out 20 iphone 15 case',
+    '20% tip 5': 'out 5 20% tip', '3x coffee 12': 'out 12 3x coffee', '$1,200 rent': 'out 1200 rent', '1,200.50 rent': 'out 1200.5 rent', '£12 lunch': 'out 12 lunch', '12 dollars lunch': 'out 12 lunch', '20$ lunch for 2': 'out 20 lunch for 2', 'lunch 12.': 'out 12 lunch', '-20 lunch': 'out 20 lunch', '1200': 'out 1200 -', 'lunch': 'none', '0 lunch': 'none', '.99 app': 'out 0.99 app',
+    'spent 40 on gas': 'out 40 gas', 'paid mom 50': 'out 50 mom', 'uber 18 cash': 'out 18 uber cash', 'shirt size 12 30': 'out 30 shirt size 12', '401k 200': 'out 200 401k', 'credit card payment 200': 'out 200 credit card payment', 'laptop 1.2k': 'out 1200 laptop', '10k race 40': 'out 40 10k race', 'lunch 12 #work': 'out 12 lunch #work',
+    'gas 40 yesterday': 'out 40 gas 12-29', 'yesterday lunch 12': 'out 12 lunch 12-29', '12/28 groceries 60': 'out 60 groceries 12-28', 'groceries 60 on 12/28': 'out 60 groceries 12-28', 'dec 24 gifts 80': 'out 80 gifts 12-24', 'gifts 80 24 dec': 'out 80 gifts 12-24', 'jan 5 gym 30': 'out 30 gym 01-05', 'gas 40 monday': 'out 40 gas 12-28', '40 gas on monday': 'out 40 gas 12-28', 'gas 40 last wednesday': 'out 40 gas 12-23', 'monday gas 40': 'out 40 gas 12-28', '30 ruby tuesday': 'out 30 ruby tuesday', '1/2 chicken 8': 'out 8 1/2 chicken', 'may 30': 'out 30 may', '13/45 lunch 9': 'out 9 13/45 lunch',
+    'got paid 2100': 'in 2100 got paid', '20 refund': 'in 20 refund', 'refund 20 amazon': 'in 20 refund amazon', 'sold bike 150': 'in 150 sold bike', '5k bonus': 'in 5000 bonus', '+50 from mom': 'in 50 from mom', 'income tax 300': 'out 300 income tax', 'tax refund 800': 'in 800 tax refund',
+  })) if (says(text) !== want) bad.push(`${text}: got ${says(text)}, want ${want}`);
+  assert.deepEqual(bad, []); assert.equal(S.read('jan 5 gym 30', T).date, '2026-01-05'); assert.equal(S.read('12/31 lunch 9', T).date, '2025-12-31');
+});
 console.log(`${n} checks passed`);

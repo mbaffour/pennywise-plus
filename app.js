@@ -1242,45 +1242,28 @@ const UI = {
 const QuickEntry = {
   // `past` is every entry, so what was chosen before is chosen again.
   parse(text, past = []) {
-    if (!text.trim()) return null;
-    const parts = text.trim().toLowerCase().split(/\s+/);
-    let amount = null, vendor = '', type = 'expense', needsWants = null, fixedVariable = null;
-
-    // Extract amount (first or second token that's a number)
-    parts.forEach(p => {
-      if (amount === null) {
-        const n = parseFloat(p.replace(/[$,]/g,''));
-        if (!isNaN(n) && n > 0) amount = n;
-      }
-    });
-    if (!amount) return null;
-
-    // Check type keywords
-    if (/income|salary|paycheck|payroll|revenue|freelance/i.test(text)) type = 'income';
+    const said = Sorter.read(text, Utils.today());
+    if (!said) return null;
+    let needsWants = null, fixedVariable = null;
     if (/\bwants?\b/i.test(text)) needsWants = 'wants';
     if (/\bneeds?\b/i.test(text)) needsWants = 'needs';
     if (/\bfixed\b/i.test(text)) fixedVariable = 'fixed';
     if (/\bvariable\b/i.test(text)) fixedVariable = 'variable';
 
-    // Vendor: take non-amount, non-keyword words
     const stopWords = new Set(['income','expense','wants','needs','fixed','variable','salary','subscription','groceries','transport']);
-    vendor = parts.filter(p => {
-      const n = parseFloat(p.replace(/[$,]/g,''));
-      return isNaN(n) && !stopWords.has(p) && p.length > 1;
-    }).join(' ').replace(/\b\w/g, l=>l.toUpperCase());
-
-    vendor = vendor.trim();
-    const categoryId = Sorter.pick({ text, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
-    return { amount, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable };
+    const vendor = said.rest.split(' ').filter(p => /[\p{L}\p{N}]/u.test(p) && !stopWords.has(p.toLowerCase())).join(' ').replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
+    const { amount, type, tags } = said;
+    const categoryId = Sorter.pick({ text: said.rest, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
+    return { amount, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}) };
   },
 
   async handle(text) {
     const parsed = this.parse(text, await Transactions.getAll());
     if (!parsed) { UI.toast('Could not parse — try: "47.50 groceries" or "netflix 15.99"', 'warning'); return null; }
-    const id = await Transactions.add({ ...parsed, date: Utils.today() });
+    const id = await Transactions.add(parsed);
     const cat = State.getCat(parsed.categoryId);
     const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} to ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
+    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
     confirm.classList.add('show');
     setTimeout(() => confirm.classList.remove('show'), 4000);
     Fun.flip();
