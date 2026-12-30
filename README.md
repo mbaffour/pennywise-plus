@@ -26,7 +26,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Smart insights** — auto-generated observations about your spending patterns
 - **Savings goals** — track progress toward any financial target
 - **Auto-categorization rules** — merchants auto-match to categories
-- **Sorts what you type** — "25 haircut" goes to Personal Care. Your own rules come first, then what you chose last time, then your category names, then a built-in list
+- **Sorts what you type** — "25 haircut" goes to Personal Care. Your own rules come first, then what you chose last time, then your category names, then a built-in list. It reads "2 pizzas 24", "gas 40 yesterday", "groceries 60 on 12/28" and "20 refund" too
 - **Bring in PennyWise+ Finance** — adds its entries, budgets, goals, rules and categories, straight from the same browser or from its backup file. Nothing here is replaced, and running it again adds only what is new
 - **CSV import** — import bank exports with a 4-step guided wizard
 - **JSON backup/restore** — full data export and one-click restore

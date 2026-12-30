@@ -2,6 +2,7 @@
 // sorter.js   |   "25 haircut" → Personal Care
 // Your rules, then what you chose last time, then your category names, then the
 // words below, then the shops the app came with. Whole words only.
+// read() gets the amount, the day and the direction out of "2 pizzas 24 yesterday".
 // ================================================================
 const Sorter = (() => {
   const norm = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -78,6 +79,54 @@ const Sorter = (() => {
     if (type === 'income') return there(INCOME) ?? MISC;
     return there(byName(categories, text)) ?? there(byWord(text)) ?? there(byRule(rules, text, defaults, 'ours')) ?? MISC;
   }
-  return { pick, byRule, byWord, byName, chosen };
+  // ── What was typed → amount, day, direction and what is left ──
+  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const WEEKDAY = 'sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?', MONTH = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+  const MONEY_IN = /\b(income|salary|pay ?che(ck|que)|pay ?day|payroll|revenue|freelance|refund(ed)?|reimburse\w*|cash ?back|got paid|paid me|bonus|sold|dividends?)\b|^\+/i;
+  const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const back = (today, n) => { const d = new Date(`${today}T12:00`); d.setDate(d.getDate() - n); return keyOf(d); };
+  // The last time that day of the year came round.
+  function dayOf(month, day, today, year) {
+    for (const y of year ? [year] : [Number(today.slice(0, 4)), Number(today.slice(0, 4)) - 1]) {
+      const d = new Date(y, month - 1, day, 12);
+      if (d.getMonth() === month - 1 && d.getDate() === day && keyOf(d) <= today) return keyOf(d);
+    }
+    return null;
+  }
+  function read(typed, today) {
+    let text = ` ${String(typed || '').replace(/\s+/g, ' ').trim()} `, date = null;
+    const tags = [], income = MONEY_IN.test(text.trim()) && !(/\btax(es)?\b/i.test(text) && !/refund/i.test(text));
+    const take = (re, use) => { if (date) return; const m = text.match(re); const found = m && use(m); if (found) { date = found; text = text.replace(m[0], ' '); } };
+    text = text.replace(/ #([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)(?= )/gu, (_, tag) => { tags.push(tag); return ''; });
+    take(/ (?:the )?day before yesterday(?= )/i, () => back(today, 2)); take(/ (?:yesterday|last night)(?= )/i, () => back(today, 1)); take(/ (?:today|tonight)(?= )/i, () => today);
+    take(/ (?:on )?(\d{4})-(\d{1,2})-(\d{1,2})(?= )/, (m) => dayOf(+m[2], +m[3], today, +m[1]));
+    take(/ (on )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?= )/i, (m) => (!m[1] && !m[4] && /^(1\/2|1\/3|2\/3|1\/4|3\/4)$/.test(`${m[2]}/${m[3]}`) ? null : dayOf(+m[2], +m[3], today, m[4] ? +m[4] + (m[4].length < 3 ? 2000 : 0) : 0)));
+    take(new RegExp(` (?:on )?(${MONTH})\\.? (\\d{1,2})(?:st|nd|rd|th)?(?= )`, 'i'), (m) => (/\d/.test(text.replace(m[0], '')) ? dayOf(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2], today) : null));
+    take(new RegExp(` (?:on )?(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})(?= )`, 'i'), (m) => (/\d/.test(text.replace(m[0], '')) ? dayOf(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1], today) : null));
+    // "Ruby Tuesday" and "Black Friday" are not days.
+    take(new RegExp(`(^|[^ ]*) (?:(on|last) )?(${WEEKDAY})(?= $)|^( )(?:(on|last) )?(${WEEKDAY})(?= )`, 'i'), (m) => {
+      if (/^(ruby|black|tgi|good|happy|taco|cyber|the|casual)$/i.test(m[1] || '')) return null;
+      const n = (new Date(`${today}T12:00`).getDay() - DAYS.indexOf((m[3] || m[6]).slice(0, 3).toLowerCase()) + 7) % 7; text = m[1] ? text.replace(m[0], ` ${m[1]}${m[0]}`) : text;
+      return back(today, n || (/last/i.test(m[2] || m[5] || '') ? 7 : 0));
+    });
+
+    // Every number that could be the price. A currency sign settles it, then cents, then its place.
+    const found = [], RE = /(^| )([-+−]?)([$£€₦₹¥]?)(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)([$£€₦₹¥]| ?(?:dollars?|bucks|usd|euros?|pounds?|quid)(?= )|k(?= )|[.,](?= ))?(?= )/gi;
+    for (let m; (m = RE.exec(text));) {
+      const k = /^k$/i.test(m[5] || ''), n = Number(m[4].replace(/,/g, '')), at = m.index + m[1].length, sign = Boolean(m[3]) || (Boolean(m[5]) && !k && !/^[.,]$/.test(m[5]));
+      if (!(n > 0) || (k && n >= 100 && !sign) || /(\bsize|\bno\.?|\bnumber|#) $/i.test(text.slice(0, at))) continue;
+      found.push({ value: k ? n * 1000 : n, at, end: m.index + m[0].length, rank: sign ? 3 : /\.\d{1,2}$/.test(m[4]) ? 2 : k ? 0 : 1 });
+      RE.lastIndex = m.index + m[0].length;
+    }
+    if (!found.length) return null;
+    const top = Math.max(...found.map((f) => f.rank)), list = found.filter((f) => f.rank === top), first = list[0], last = list[list.length - 1];
+    const opens = first.at <= 1, closes = last.end >= text.length - 1;
+    const pick = list.length === 1 ? first : opens && closes ? (first.value > last.value ? first : last) : opens ? first : last;
+    let rest = ` ${text.slice(0, pick.at)}${text.slice(pick.end)} `.replace(/\s+/g, ' '), pay = null;
+    rest = rest.replace(/ (?:with |by |in |on )?(cash|debit|credit)(?: card)? $/i, (_, way) => { pay = way.toLowerCase(); return ' '; });
+    rest = rest.trim().replace(/^(?:i )?(?:spent|paid|bought|got)(?= |$)(?! paid)/i, '').trim().replace(/^(?:on|for|at) /i, '').replace(/ (?:on|for|at|from|to|was|cost)$/i, '').trim();
+    return { amount: Math.round(pick.value * 100) / 100, date, type: income ? 'income' : 'expense', rest, tags, pay };
+  }
+  return { read, pick, byRule, byWord, byName, chosen };
 })();
 if (typeof module !== 'undefined') module.exports = Sorter;
