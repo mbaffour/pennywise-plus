@@ -1,6 +1,6 @@
-const CACHE = 'pennywise-v13-reports';
+const CACHE = 'pennywise-v14-sorter';
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './receipt.css', './finance-import.js', './charts.js', './charts.css', './art.js', './fun.js', './fun.css', './art.css', './icons.js', './manifest.json', './logo.png',
+  './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './sorter.js', './receipt.css', './finance-import.js', './charts.js', './charts.css', './art.js', './fun.js', './fun.css', './art.css', './icons.js', './manifest.json', './logo.png',
   './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',
   './art/coin-penny.webp', './art/coin-nickel.webp', './art/coin-dime.webp', './art/coin-quarter.webp', './art/coin-half-dollar.webp', './art/coin-silver-dollar.webp', './art/coin-gold-eagle.webp', './art/coin-platinum.webp', './art/medal-bronze.webp', './art/medal-silver.webp', './art/medal-gold.webp', './art/medal-platinum.webp',
   './art/page-pig.webp', './art/page-bag.webp', './art/page-lens.webp', './art/page-story.webp', './art/page-wand.webp', './art/page-box.webp', './art/page-gear.webp', './art/page-cup.webp',
