@@ -129,7 +129,8 @@ const Fun = {
   // ── Category picker: the most used as buttons, all of them behind More ──
   async picker(select, box) {
     const used = {}; (await Transactions.getAll()).slice(0, 200).forEach(t => { used[t.categoryId] = (used[t.categoryId] || 0) + 1; });
-    const cats = State.categories.filter(c => c.id !== 18).sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
+    const offered = new Set([...select.options].map(o => Number(o.value)));
+    const cats = State.categories.filter(c => offered.has(c.id)).sort((a, b) => (b.id === 18) - (a.id === 18) || (used[b.id] || 0) - (used[a.id] || 0));
     let open = false;
     const draw = (focus) => {
       const now = Number(select.value), list = open ? cats : cats.slice(0, 7);

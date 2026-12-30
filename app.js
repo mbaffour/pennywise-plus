@@ -379,7 +379,7 @@ const Categories = {
   async delete(id) {
     await DB.delete('categories', id);
     const txs = await DB.getByIndex('transactions', 'categoryId', id);
-    for (const tx of txs) await DB.put('transactions', { ...tx, categoryId: 17 });
+    for (const tx of txs) await DB.put('transactions', { ...tx, categoryId: 17, catBy: 'guess' });
     await this.refresh();
   },
 
@@ -434,6 +434,7 @@ const Transactions = {
       categoryId:       Number(data.categoryId) || 17,
       subcategory:      data.subcategory || '',
       paymentMethod:    data.paymentMethod || 'card',
+      ...(data.catBy ? { catBy: data.catBy } : {}),   // 'you' chose the category, or it was a 'guess'
       vendor:           (data.vendor || '').trim(),
       notes:            data.notes || '',
       tags:             Array.isArray(data.tags) ? data.tags : (data.tags ? String(data.tags).split(',').map(t=>t.trim()).filter(Boolean) : []),
@@ -758,22 +759,7 @@ const Rules = {
     if (r) { await DB.put('rules', { ...r, isActive: !r.isActive }); await this.refresh(); }
   },
 
-  applyToVendor(vendor) {
-    if (!vendor) return null;
-    const v = vendor.toLowerCase();
-    const active = this._cache.filter(r => r.isActive);
-    for (const rule of active) {
-      const p = rule.merchantPattern;
-      if (p.startsWith('/') && p.lastIndexOf('/') > 0) {
-        const flags = p.slice(p.lastIndexOf('/')+1);
-        const pattern = p.slice(1, p.lastIndexOf('/'));
-        try { if (new RegExp(pattern, flags).test(v)) return rule.categoryId; } catch(e) {}
-      } else {
-        if (v.includes(p.toLowerCase())) return rule.categoryId;
-      }
-    }
-    return null;
-  },
+  applyToVendor(vendor) { return Sorter.byRule(this._cache, vendor, CONFIG.DEFAULT_RULES); },
 };
 
 // ═══ 10. ANALYTICS ══════════════════════════════════════════════════
@@ -1254,30 +1240,11 @@ const UI = {
 
 // ═══ 15. QUICK ENTRY PARSER ══════════════════════════════════════════
 const QuickEntry = {
-  _catKeywords: {
-    'groceries':['grocer','food','heb','walmart','kroger','whole','aldi','market'],
-    'dining':   ['restaur','cafe','coffee','lunch','dinner','breakfast','pizza','sushi','burger','taco','chipotle','mcdonald','domino','kfc','subway'],
-    'transport':['gas','uber','lyft','transit','bus','train','parking','toll','shell','chevron','exxon','bp'],
-    'housing':  ['rent','mortgage','lease','hoa'],
-    'health':   ['doctor','pharmacy','hospital','medical','dental','cvs','walgreen','prescri'],
-    'entertainment':['movie','netflix','hulu','spotify','disney','games','steam'],
-    'shopping': ['amazon','target','ebay','etsy','bestbuy','best buy','mall'],
-    'utilities':['electric','water','gas bill','internet','phone','comcast','atandt','verizon'],
-    'fitness':  ['gym','fitness','yoga','crossfit','planet fitness'],
-    'subscriptions':['subscription','monthly plan','annual plan'],
-    'salary':   ['salary','paycheck','payroll','direct deposit'],
-    'income':   ['income','revenue','freelance','invoice','payment received'],
-  },
-
-  _catMap: {
-    'groceries':2,'dining':1,'transport':3,'housing':4,'health':5,
-    'entertainment':6,'shopping':7,'utilities':8,'fitness':11,'subscriptions':13,
-  },
-
-  parse(text) {
+  // `past` is every entry, so what was chosen before is chosen again.
+  parse(text, past = []) {
     if (!text.trim()) return null;
     const parts = text.trim().toLowerCase().split(/\s+/);
-    let amount = null, vendor = '', categoryId = null, type = 'expense', needsWants = null, fixedVariable = null;
+    let amount = null, vendor = '', type = 'expense', needsWants = null, fixedVariable = null;
 
     // Extract amount (first or second token that's a number)
     parts.forEach(p => {
@@ -1295,20 +1262,6 @@ const QuickEntry = {
     if (/\bfixed\b/i.test(text)) fixedVariable = 'fixed';
     if (/\bvariable\b/i.test(text)) fixedVariable = 'variable';
 
-    // Detect category from keywords
-    for (const [cat, words] of Object.entries(this._catKeywords)) {
-      if (words.some(w => text.toLowerCase().includes(w))) {
-        categoryId = this._catMap[cat] || null;
-        break;
-      }
-    }
-
-    // Try rule-based matching
-    if (!categoryId) {
-      const ruleMatch = Rules.applyToVendor(text);
-      if (ruleMatch) categoryId = ruleMatch;
-    }
-
     // Vendor: take non-amount, non-keyword words
     const stopWords = new Set(['income','expense','wants','needs','fixed','variable','salary','subscription','groceries','transport']);
     vendor = parts.filter(p => {
@@ -1316,11 +1269,13 @@ const QuickEntry = {
       return isNaN(n) && !stopWords.has(p) && p.length > 1;
     }).join(' ').replace(/\b\w/g, l=>l.toUpperCase());
 
-    return { amount, vendor: vendor.trim(), categoryId: categoryId || 17, type, needsWants, fixedVariable };
+    vendor = vendor.trim();
+    const categoryId = Sorter.pick({ text, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
+    return { amount, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable };
   },
 
   async handle(text) {
-    const parsed = this.parse(text);
+    const parsed = this.parse(text, await Transactions.getAll());
     if (!parsed) { UI.toast('Could not parse — try: "47.50 groceries" or "netflix 15.99"', 'warning'); return null; }
     const id = await Transactions.add({ ...parsed, date: Utils.today() });
     const cat = State.getCat(parsed.categoryId);
@@ -2284,6 +2239,22 @@ const Views = {
       this._openModal(tx);
     },
 
+    // Money coming in is Income, or a category of your own: never Groceries because it stood first.
+    _categoriesFor(income, now) {
+      const select = document.getElementById('tx-category'), picks = document.getElementById('tx-picks');
+      UI.populateCatSelect(select, now);
+      if (income) {
+        const inc = State.categories.find(c => c.id === 18), keep = new Set(State.categories.filter(c => c.isCustom || c.id === Number(now)).map(c => String(c.id)));
+        if (inc) {
+          [...select.options].forEach(o => { if (!keep.has(o.value)) o.remove(); });
+          select.prepend(new Option(`${inc.icon} ${inc.name}`, 18));
+          select.value = keep.has(String(now)) ? String(now) : '18';
+        }
+      }
+      picks.closest('.form-group').classList.toggle('hidden', select.options.length < 2);
+      Fun.picker(select, picks);
+    },
+
     _openModal(tx) {
       document.getElementById('modal-tx-title').textContent = tx ? 'Edit entry' : 'Add an entry';
       document.getElementById('btn-tx-delete').classList.toggle('hidden', !tx);
@@ -2297,8 +2268,7 @@ const Views = {
       document.getElementById('tx-recurring-opts').classList.toggle('hidden', !tx?.recurring);
       document.getElementById('tx-recurring-interval').value = tx?.recurringInterval || 'monthly';
 
-      UI.populateCatSelect(document.getElementById('tx-category'), tx?.categoryId);
-      Fun.picker(document.getElementById('tx-category'), document.getElementById('tx-picks'));
+      this._categoriesFor(tx?.type === 'income', tx?.categoryId);
       document.getElementById('tx-more').open = !!tx && !!(tx.subcategory || tx.notes || tx.tags?.length || tx.needsWants || tx.fixedVariable || tx.recurring || tx.receiptData);
       document.getElementById('tx-payment').value = tx?.paymentMethod || 'card';
 
@@ -2373,11 +2343,15 @@ const Views = {
         receiptData,
       };
 
+      // A category left as it was guessed is still a guess; one that was picked is remembered.
+      const was = State.editingTxId ? await DB.get('transactions', State.editingTxId) : null;
+      const moved = !!was && was.categoryId !== data.categoryId;
+      if (!was || moved) data.catBy = 'you';
       if (State.editingTxId) await Transactions.update(State.editingTxId, data);
       else await Transactions.add(data);
 
       UI.closeModal('tx');
-      UI.toast(State.editingTxId ? 'Entry updated' : await Fun.saved(data),'success');
+      UI.toast(moved && data.vendor.trim() && !was.receiptId ? `Saved. Next time, ${data.vendor.trim()} goes in ${State.getCat(data.categoryId).name}` : State.editingTxId ? 'Entry updated' : await Fun.saved(data),'success');
       await this.refresh();
       await Views.Dashboard.refresh();
     },
@@ -2993,7 +2967,9 @@ const Views = {
       // Longer reports say how each month went. Months without a record are left out, since nothing is known about them.
       const byMonth = {};
       if (type !== 'monthly') txs.forEach(t => { const row = byMonth[t.date.slice(0, 7)] ??= { inc: 0, exp: 0 }; if (t.type === 'income') row.inc += t.amount; if (t.type === 'expense') row.exp += t.amount; });
-      const months = Object.keys(byMonth).sort(), change = totalExp - before;
+      // Amounts are shown without a sign elsewhere, but more going out than coming in must not look like money kept.
+      const signed = v => (v < -0.004 ? '−' : '') + Utils.fmt(Math.abs(v));
+      const months = Object.keys(byMonth).sort(), oneYear = months[0]?.slice(0, 4) === months[months.length - 1]?.slice(0, 4), change = totalExp - before;
       const versus = !earlier.length ? '' : Math.abs(change) < 0.005 ? 'The same as before' : `${Utils.fmt(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${was.open ? 'by this point last time' : 'the time before'}`;
 
       const preview = document.getElementById('report-preview');
@@ -3008,7 +2984,7 @@ const Views = {
           <div class="report-stat-row">
             <div class="report-stat"><span class="report-stat-label">Total Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Total Expenses</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
-            <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${Utils.fmt(net)}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${signed(net)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Savings Rate</span><span class="report-stat-value">${rate.toFixed(1)}%</span></div>
             <div class="report-stat"><span class="report-stat-label">Transactions</span><span class="report-stat-value">${txs.length}</span></div>
           </div>
@@ -3016,9 +2992,9 @@ const Views = {
 
         ${months.length > 1 ? `<div class="report-section">
           <div class="report-section-title">Month by Month</div>
-          <table class="data-table" style="font-size:var(--text-sm)">
+          <table class="data-table by-month" style="font-size:var(--text-sm)">
             <thead><tr><th>Month</th><th>Income</th><th>Spent</th><th>Kept</th></tr></thead>
-            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${Utils.monthLabel(mm, yy)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
+            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${new Date(yy, mm - 1, 1).toLocaleDateString('en-US', oneYear ? { month: 'short' } : { month: 'short', year: '2-digit' })}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${signed(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
           </table>
         </div>` : ''}
 
@@ -3416,12 +3392,14 @@ const App = {
       document.getElementById('tx-type-expense').dataset.active='true';
       document.getElementById('tx-type-income').dataset.active='false';
       document.getElementById('tx-type-expense').className='type-toggle-btn active-expense';
+      Views.Transactions._categoriesFor(false, document.getElementById('tx-category').value);
       document.getElementById('tx-type-income').className='type-toggle-btn';
     };
     document.getElementById('tx-type-income').onclick = () => {
       document.getElementById('tx-type-income').dataset.active='true';
       document.getElementById('tx-type-expense').dataset.active='false';
       document.getElementById('tx-type-income').className='type-toggle-btn active-income';
+      Views.Transactions._categoriesFor(true, null);
       document.getElementById('tx-type-expense').className='type-toggle-btn';
     };
 
