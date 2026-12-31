@@ -201,7 +201,6 @@ const DB = {
 const State = {
   categories: [],
   settings: {},
-  activeView: 'dashboard',
   dashPeriod: 'month',
   dashYear:  new Date().getFullYear(),
   dashMonth: new Date().getMonth() + 1,
@@ -1301,7 +1300,7 @@ const Scan = {
       await Transactions.add({ date, amount: e.amount, type: 'expense', categoryId: e.category, vendor: merchant, receiptId, items: e.items, receiptData: i === 0 ? photo : null });
     }
     UI.toast(`${Utils.fmt(total)} saved${entries.length > 1 ? ` in ${entries.length} categories` : ''}`, 'success');
-    await Router.navigate(State.currentView);
+    Router._render(Router.current || 'dashboard');
     await Rank.check();
   },
 };
@@ -2139,7 +2138,7 @@ const Views = {
       cardList.innerHTML = slice.map((t, i) => {
         const cat = State.getCat(t.categoryId);
         const day = byDay && slice[i-1]?.date !== t.date ? `<div class="tx-day"><b>${Utils.fmtRelative(t.date)}</b><span>${dayOut[t.date] ? `${Utils.fmt(dayOut[t.date])} out` : ''}</span></div>` : '';
-        return `${day}<div class="tx-card" data-id="${t.id}">
+        return `${day}<div class="tx-card" data-action="edit" data-id="${t.id}">
           <div class="tx-card-icon" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
             <div class="tx-card-vendor">${Utils.esc(t.vendor||'Unnamed')}</div>
@@ -3264,6 +3263,28 @@ const App = {
     }
   },
 
+  // An app left open overnight must not still say yesterday, or December on the 1st of January.
+  _watchDay() {
+    let day = Utils.today();
+    const look = async () => {
+      const now = Utils.today();
+      if (document.hidden || now === day) return;
+      const [oldY, oldM] = day.split('-').map(Number), [y, m] = now.split('-').map(Number);
+      day = now;
+      // Someone looking at another month on purpose stays there.
+      if (State.dashYear === oldY && State.dashMonth === oldM) { State.dashYear = y; State.dashMonth = m; }
+      if (State.budgetYear === oldY && State.budgetMonth === oldM) { State.budgetYear = y; State.budgetMonth = m; }
+      const added = await Transactions.applyRecurring();
+      if (added > 0) UI.toast(`${added} recurring transaction${added !== 1 ? 's' : ''} added for this month`, 'info');
+      if (Router.current === 'dashboard') await Views.Dashboard.refresh();
+      else if (Router.current === 'budget') await Views.Budget.refresh();
+      else if (Router.current === 'transactions') await Views.Transactions.refresh();
+    };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    setInterval(look, 30000);
+  },
+
   _bindGlobal() {
     // Nav items
     document.querySelectorAll('.nav-item[data-view], .mobile-tab[data-view]').forEach(el => {
@@ -3587,6 +3608,7 @@ const App = {
       if (created > 0) UI.toast(`${created} recurring transaction${created!==1?'s':''} added for this month`,'info');
 
       this._bindGlobal();
+      this._watchDay();
       await Rank.check({ quiet: true });
       Router.init();
 
