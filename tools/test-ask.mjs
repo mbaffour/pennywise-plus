@@ -60,5 +60,7 @@ const cases = {
 for (const [q, want] of Object.entries(cases)) if (says(q) !== want) bad.push(`${q}: got ${says(q)}, want ${want}`);
 assert.deepEqual(bad, []);
 assert.equal(says('can I afford 20?', { ...data, plan: null }), 'Set a monthly budget first');
+const less = { ...data, all: [...all, t('2027-03-17', -10, 'H-E-B', 2)] };   // a refund
+assert.equal(says('groceries this month?', less), '$40.00 on Groceries this month'); assert.equal(says('how many times did i go to H-E-B this month', less), '1 time on H-E-B this month'); assert.equal(says('when did I last go to H-E-B?', less), 'Yesterday: $50.00 at H-E-B');
 assert.match(Ask.answer(Ask.read('can i afford 1000', today, today), data).note, /\$677\.50 left after \$50\.00 of bills, so it is \$322\.50 too much/);
 console.log(`${Object.keys(cases).length} questions checked`);

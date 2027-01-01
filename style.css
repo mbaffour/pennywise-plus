@@ -1488,7 +1488,8 @@ input.filter-select[type="date"] {
 /* Type Toggle */
 .type-toggle {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -2825,3 +2826,7 @@ body:has(#modal-celebrate-backdrop.open) .xp-pop { visibility: hidden; }
 .quick-answer strong { display: block; font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
 .quick-answer span { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-secondary); }
 .quick-answer .btn { flex: none; }
+
+/* ── Money that came in, and the message under the box on a phone ── */
+.tx-card-amount.income { color: var(--income); }
+@media (max-width: 768px) { .quick-entry-inner { flex-wrap: wrap; } .quick-entry-input { flex: 1 1 0; } .quick-entry-confirm { flex: 1 0 100%; } }

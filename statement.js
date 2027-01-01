@@ -98,6 +98,9 @@ const Statement = (() => {
   const MOVED = /\b(?:transfer (?:to|from)|online transfer|xfer|internal transfer)\b|\b(?:credit ?card|crd|card)\b.*\b(?:payment|pymt|pmt|autopay|epay)\b|\b(?:payment|pymt|pmt) to\b.*\b(?:card|crd)\b|\b(?:amex|american express|discover|capital one|chase|citi\w*|barclay\w*|synchrony|bk of amer\w*)\b.*\b(?:e-?pay\w*|autopay|auto ?pmt|pymt|pmt|ach pmt|payment|crcardpmt)\b/i;
   const PAID_CARD = /\b(?:payment|autopay|pymt|pmt)\b|thank you/i, EARNED = /\b(?:payroll|salary|direct dep\w*|deposit|interest paid|dividend|dir dep|wages?)\b/i;
 
+  // Money back for something bought. Cash back, interest and tax refunds are income; a returned payment is neither.
+  const BACK = /\brefund(?:ed)?\b|\breturns?\b(?! (?:payment|check|cheque|item|fee))|\breversal\b|\bmerchandise credit\b/i, NOT_BACK = /\btax|\birs\b|\btreas|cash ?back|reward|interest|dividend|statement credit|\bbonus\b/i;
+
   /** Every row as an entry. `plus` is 'out' when a plain number is a purchase, as on a card statement. */
   function read({ rows, sep }, map, plus) {
     const order = dayFirst(rows.map((r) => r[map.date]), sep), sided = map.type >= 0 && rows.some((r) => SIDES.test(r[map.type] ?? ''));
@@ -112,12 +115,18 @@ const Statement = (() => {
     });
     const open = list.filter((e) => e.type === undefined && e.amount), up = open.filter((e) => e.n > 0), down = open.filter((e) => e.n < 0);
     // Purchases outnumber everything else, unless the words say that a plain number came in.
-    const guess = !open.length ? undefined : up.some((e) => EARNED.test(e.raw)) ? 'in' : down.some((e) => PAID_CARD.test(e.raw) && !up.some((o) => PAID_CARD.test(o.raw))) && up.length >= down.length ? 'out' : up.length > down.length ? 'out' : 'in';
+    // A card's own word for a purchase settles it.
+    const sale = open.find((e) => rows[e.row].some((c) => /^sale$/i.test(c)));
+    const guess = !open.length ? undefined : sale ? (sale.n < 0 ? 'in' : 'out') : up.some((e) => EARNED.test(e.raw)) ? 'in' : down.some((e) => PAID_CARD.test(e.raw) && !up.some((o) => PAID_CARD.test(o.raw))) && up.length >= down.length ? 'out' : up.length > down.length ? 'out' : 'in';
     const means = plus ?? guess, card = means === 'out' || rows.some((r) => r.some((c) => /^sale$/i.test(c)));
     for (const e of open) e.type = (e.n > 0) === (means === 'out') ? 'expense' : 'income';
+    // The app's own file writes a refund as an expense with a minus.
+    const own = sided && rows.some((r) => /^expense$/i.test(r[map.type] ?? '') && money(r[map.amount]) > 0);
     for (const e of list) {
-      e.amount = Math.round(e.amount * 100) / 100; delete e.n;
+      e.amount = Math.round(e.amount * 100) / 100;
       e.skip = !e.date || !e.amount ? 'unread' : MOVED.test(e.raw) || (card && e.type === 'income' && PAID_CARD.test(e.raw)) ? 'moved' : null;
+      if (own && e.type === 'expense' ? e.n < 0 : e.type === 'income' && !e.skip && !NOT_BACK.test(e.raw) && !EARNED.test(e.raw) && (card || BACK.test(e.raw))) { e.type = 'expense'; e.refund = true; }
+      delete e.n;
     }
     return { entries: list, plus: means };
   }
@@ -126,7 +135,8 @@ const Statement = (() => {
   function match(entries, existing) {
     const used = new Set(), days = (a, b) => Math.round((new Date(`${a}T12:00`) - new Date(`${b}T12:00`)) / 864e5), by = new Map();
     for (const t of existing) { const k = `${t.type}|${t.amount.toFixed(2)}`; by.set(k, [...(by.get(k) || []), t]); }
-    const take = (e, test) => { const t = (by.get(`${e.type}|${e.amount.toFixed(2)}`) || []).filter((x) => !used.has(x) && test(x)).sort((a, b) => Math.abs(days(e.date, a.date)) - Math.abs(days(e.date, b.date)))[0]; if (t) used.add(t); return t; };
+    // Refunds used to come in as income, so either one answers for the other.
+    const take = (e, test) => { const n = e.amount.toFixed(2), t = (e.type === 'expense' && !e.refund ? [`expense|${n}`] : [`expense|-${n}`, `income|${n}`]).flatMap((k) => by.get(k) || []).filter((x) => !used.has(x) && test(x)).sort((a, b) => Math.abs(days(e.date, a.date)) - Math.abs(days(e.date, b.date)))[0]; if (t) used.add(t); return t; };
     const open = entries.filter((e) => e.date && e.amount && e.skip !== 'moved');
     for (const e of open) { const t = take(e, (x) => x.date === e.date && (x.bankText === e.raw || norm(x.vendor) === norm(e.raw) || norm(x.vendor) === norm(e.vendor))); if (t) { e.skip = 'here'; e.same = t; } }
     for (const e of open) if (!e.skip) { const t = take(e, (x) => !x.bankText && days(e.date, x.date) >= -1 && days(e.date, x.date) <= 4); if (t) { e.skip = 'typed'; e.same = t; } }

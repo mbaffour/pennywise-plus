@@ -248,6 +248,10 @@ const Utils = {
   // The same as fmt, for passing to the charts.
   money: v => Utils.fmt(v),
 
+  // A refund is spending with a minus, so every total that holds it comes out right by itself.
+  isRefund: t => t.type === 'expense' && t.amount < 0,
+  comesIn: t => t.type === 'income' || t.amount < 0,
+
   fmt(amount, showSign = false) {
     const sym = this.currency();
     const abs = Math.abs(amount);
@@ -428,12 +432,12 @@ const Transactions = {
   },
 
   _build(data) {
-    const date = data.date || Utils.today();
+    const date = data.date || Utils.today(), sum = Math.abs(parseFloat(data.amount) || 0), type = data.type || 'expense';
     return {
       date,
       yearMonth:        Utils.yearMonth(date),
-      amount:           Math.abs(parseFloat(data.amount) || 0),
-      type:             data.type || 'expense',
+      amount:           type === 'expense' && sum && (data.refund ?? data.amount < 0) ? -sum : sum,
+      type,
       categoryId:       Number(data.categoryId) || 17,
       subcategory:      data.subcategory || '',
       paymentMethod:    data.paymentMethod || 'card',
@@ -504,9 +508,9 @@ const Transactions = {
     const expenses = txs.filter(t => t.type === 'expense');
     const income   = txs.filter(t => t.type === 'income');
 
-    const totalExpense = expenses.reduce((s, t) => s + t.amount, 0);
+    const spent = expenses.reduce((s, t) => s + t.amount, 0), totalExpense = Math.max(0, spent);
     const totalIncome  = income.reduce((s, t) => s + t.amount, 0);
-    const netSavings   = totalIncome - totalExpense;
+    const netSavings   = totalIncome - spent;
     const savingsRate  = totalIncome > 0 ? (netSavings / totalIncome) * 100 : 0;
 
     const byCategory = {};
@@ -514,12 +518,15 @@ const Transactions = {
       byCategory[t.categoryId] = (byCategory[t.categoryId] || 0) + t.amount;
     });
 
+    // More came back than went out, for something bought in another month
+    Object.keys(byCategory).forEach(id => { if (byCategory[id] <= 0) delete byCategory[id]; });
+
     const vendorMap = {};
     expenses.forEach(t => {
       if (t.vendor) vendorMap[t.vendor] = (vendorMap[t.vendor] || 0) + t.amount;
     });
     const topVendors = Object.entries(vendorMap)
-      .map(([vendor, amount]) => ({ vendor, amount }))
+      .map(([vendor, amount]) => ({ vendor, amount })).filter(v => v.amount > 0)
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 10);
 
@@ -540,7 +547,7 @@ const Transactions = {
     const { start: ps, end: pe } = Utils.weekBounds(offsetWeeks - 1);
     const prev = await this.getByDateRange(ps, pe);
 
-    const spent = curr.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+    const raw = curr.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0), spent = Math.max(0, raw);
     const prevSpent = prev.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
     const income = curr.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
 
@@ -551,7 +558,7 @@ const Transactions = {
     const topCatId = Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
     const topCat = topCatId ? State.getCat(Number(topCatId[0])) : null;
 
-    const daySet = new Set(curr.filter(t=>t.type==='expense').map(t=>t.date));
+    const daySet = new Set(curr.filter(t=>t.type==='expense' && t.amount > 0).map(t=>t.date));
     const days = [];
     const s = new Date(start + 'T00:00:00');
     for (let i=0;i<7;i++) {
@@ -562,7 +569,7 @@ const Transactions = {
     const past = days.filter(d => d <= Utils.today()), noSpendDays = past.filter(d => !daySet.has(d)).length;
     const pctChange = prevSpent > 0 ? ((spent - prevSpent) / prevSpent) * 100 : 0;
 
-    return { spent, income, prevSpent, pctChange, topCat, noSpendDays, daysSoFar: past.length, start, end, days };
+    return { spent, income, net: income - raw, prevSpent, pctChange, topCat, noSpendDays, daysSoFar: past.length, start, end, days };
   },
 
   async getVendors() {
@@ -842,8 +849,8 @@ const Analytics = {
     const txs = month ? await Transactions.getByYearMonth(month, year) : (await Transactions.getAll()).filter(t => t.date >= from && t.date <= Utils.today());
     const expenses = txs.filter(t => t.type === 'expense'), income = txs.filter(t => t.type === 'income');
     const total = l => l.reduce((s, t) => s + t.amount, 0);
-    const by = (l, fn) => { const map = new Map(); l.forEach(t => map.set(fn(t), (map.get(fn(t)) || 0) + t.amount)); return [...map].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value); };
-    return { txs, expenses, income, spent: total(expenses), got: total(income), by };
+    const by = (l, fn) => { const map = new Map(); l.forEach(t => map.set(fn(t), (map.get(fn(t)) || 0) + t.amount)); return [...map].map(([name, value]) => ({ name, value })).filter(x => x.value > 0).sort((a, b) => b.value - a.value); };
+    return { txs, expenses, income, spent: Math.max(0, total(expenses)), got: total(income), by };
   },
 
   // The biggest five categories in their own colours, and the rest together in grey.
@@ -858,7 +865,7 @@ const Analytics = {
     const needs    = exp.filter(t=>t.needsWants==='needs').reduce((s,t)=>s+t.amount,0);
     const wants    = exp.filter(t=>t.needsWants==='wants').reduce((s,t)=>s+t.amount,0);
     const untagged = exp.filter(t=>!t.needsWants).reduce((s,t)=>s+t.amount,0);
-    return { needs, wants, untagged };
+    return { needs: Math.max(0, needs), wants: Math.max(0, wants), untagged: Math.max(0, untagged) };
   },
 
   async getDailySpending(month, year) {
@@ -868,6 +875,7 @@ const Analytics = {
       const day = parseInt(t.date.split('-')[2]);
       map[day] = (map[day]||0) + t.amount;
     });
+    for (const day in map) map[day] = Math.max(0, map[day]);
     return map;
   },
 
@@ -1215,9 +1223,9 @@ const QuickEntry = {
 
     const stopWords = new Set(['income','expense','wants','needs','fixed','variable','salary','subscription','groceries','transport']);
     const vendor = said.rest.split(' ').filter(p => /[\p{L}\p{N}]/u.test(p) && !stopWords.has(p.toLowerCase())).join(' ').replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
-    const { amount, type, tags } = said;
+    const { amount, type, tags, refund } = said;
     const categoryId = Sorter.pick({ text: said.rest, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
-    return { amount, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}) };
+    return { amount, refund, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}) };
   },
 
   // "How much did I spend on food last month?" gets an answer, not an entry.
@@ -1250,7 +1258,7 @@ const QuickEntry = {
     const id = await Transactions.add(parsed);
     const cat = State.getCat(parsed.categoryId);
     const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
+    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
     confirm.classList.add('show');
     setTimeout(() => confirm.classList.remove('show'), 4000);
     Fun.flip();
@@ -1725,8 +1733,8 @@ const Views = {
         const ws = await Transactions.getWeeklySummary(0);
         summary = {
           totalIncome: ws.income, totalExpense: ws.spent,
-          netSavings: ws.income - ws.spent,
-          savingsRate: ws.income > 0 ? ((ws.income - ws.spent) / ws.income) * 100 : 0,
+          netSavings: ws.net,
+          savingsRate: ws.income > 0 ? (ws.net / ws.income) * 100 : 0,
           byCategory: {}, topVendors: [],
         };
         const start = new Date(ws.start + 'T00:00:00'), end = new Date(ws.end + 'T00:00:00');
@@ -1735,6 +1743,7 @@ const Views = {
         txs.filter(t=>t.type==='expense').forEach(t => {
           summary.byCategory[t.categoryId] = (summary.byCategory[t.categoryId]||0) + t.amount;
         });
+        Object.keys(summary.byCategory).forEach(id => { if (summary.byCategory[id] <= 0) delete summary.byCategory[id]; });
         this._renderWeekly(ws);
         document.getElementById('weekly-summary-card').classList.remove('hidden');
       } else {
@@ -1896,7 +1905,7 @@ const Views = {
         .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 6);
       $('home-recent').innerHTML = latest.map(t => { const c = State.getCat(t.categoryId); return `<button type="button" class="recent-row" onclick="Views.Transactions.openEdit(${Number(t.id)})">
           <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(c.name)} · ${esc(Utils.fmtRelative(t.date))}</small></span>
-          <span class="recent-amount${t.type === 'income' ? ' in' : ''}">${t.type === 'income' ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') || '<p class="muted">No entries in this month.</p>';
+          <span class="recent-amount${Utils.comesIn(t) ? ' in' : ''}">${Utils.comesIn(t) ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') || '<p class="muted">No entries in this month.</p>';
 
       // What repeats, and what was written down ahead, in the next 30 days.
       const coming = isNow ? Repeat.upcoming(await Transactions.getAll(), today, 30, State.getSetting('repeats', {})) : [];
@@ -1905,7 +1914,7 @@ const Views = {
       $('home-coming-sum').textContent = bills ? `${Utils.fmt(bills)} in 30 days` : '';
       $('home-coming').innerHTML = coming.slice(0, 5).map(({ date, entry: t }) => { const c = State.getCat(t.categoryId); return `<button type="button" class="recent-row" onclick="Views.Transactions.openEdit(${Number(t.id)})">
           <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(Utils.fmtRelative(date))}</small></span>
-          <span class="recent-amount${t.type === 'income' ? ' in' : ''}">${t.type === 'income' ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') + (coming.length > 5 ? `<p class="muted">and ${coming.length - 5} more</p>` : '');
+          <span class="recent-amount${Utils.comesIn(t) ? ' in' : ''}">${Utils.comesIn(t) ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') + (coming.length > 5 ? `<p class="muted">and ${coming.length - 5} more</p>` : '');
 
       const goals = (await Goals.getAll()).filter(g => Number(g.targetAmount) > 0).sort((a, b) => !!a.completedAt - !!b.completedAt).slice(0, 3);
       $('home-goals-card').classList.toggle('hidden', !goals.length);
@@ -2116,8 +2125,8 @@ const Views = {
         return `<tr>
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
           <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor)||'<em style="color:var(--text-muted)">—</em>'}</span>${receipt}</td>
-          <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span></td>
-          <td class="amount-cell ${t.type}">${this._fmtAmt(t)}</td>
+          <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span>${Utils.isRefund(t) ? ' <span class="tag">Refund</span>' : ''}</td>
+          <td class="amount-cell ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
           <td>${t.needsWants?`<span class="badge badge-${t.needsWants}">${t.needsWants}</span>`:''} ${t.recurring?`<span class="badge badge-recurring" title="Recurring">${Icon('repeat')}</span>`:''} ${tags}</td>
           <td>
@@ -2137,14 +2146,14 @@ const Views = {
       if (byDay) txs.forEach(t => { if (t.type === 'expense') dayOut[t.date] = (dayOut[t.date] || 0) + t.amount; });
       cardList.innerHTML = slice.map((t, i) => {
         const cat = State.getCat(t.categoryId);
-        const day = byDay && slice[i-1]?.date !== t.date ? `<div class="tx-day"><b>${Utils.fmtRelative(t.date)}</b><span>${dayOut[t.date] ? `${Utils.fmt(dayOut[t.date])} out` : ''}</span></div>` : '';
+        const day = byDay && slice[i-1]?.date !== t.date ? `<div class="tx-day"><b>${Utils.fmtRelative(t.date)}</b><span>${dayOut[t.date] > 0 ? `${Utils.fmt(dayOut[t.date])} out` : ''}</span></div>` : '';
         return `${day}<div class="tx-card" data-action="edit" data-id="${t.id}">
           <div class="tx-card-icon" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
             <div class="tx-card-vendor">${Utils.esc(t.vendor||'Unnamed')}</div>
-            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.esc(cat.name)}</div>
+            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.isRefund(t) ? 'Refund · ' : ''}${Utils.esc(cat.name)}</div>
           </div>
-          <div class="tx-card-amount ${t.type}">${this._fmtAmt(t)}</div>
+          <div class="tx-card-amount ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</div>
           <button class="btn-icon" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
         </div>`;
       }).join('');
@@ -2170,7 +2179,7 @@ const Views = {
     },
 
     _fmtAmt(t) {
-      return t.type==='income' ? `+${Utils.fmt(t.amount)}` : `−${Utils.fmt(t.amount)}`;
+      return Utils.comesIn(t) ? `+${Utils.fmt(t.amount)}` : `−${Utils.fmt(t.amount)}`;
     },
 
     _sort(txs) {
@@ -2238,12 +2247,22 @@ const Views = {
       Fun.picker(select, picks);
     },
 
+    // Expense, refund or income. Only a bill or a pay day can repeat.
+    _setType(kind) {
+      this._kind = kind;
+      ['expense', 'refund', 'income'].forEach(k => { const b = document.getElementById(`tx-type-${k}`), on = k === kind; b.className = `type-toggle-btn${on ? k === 'expense' ? ' active-expense' : ' active-income' : ''}`; b.setAttribute('aria-pressed', on); });
+      const box = document.getElementById('tx-recurring');
+      box.closest('.form-group').classList.toggle('hidden', kind === 'refund');
+      if (kind === 'refund') { box.checked = false; document.getElementById('tx-recurring-opts').classList.add('hidden'); }
+      document.getElementById('tx-pick-label').textContent = kind === 'refund' ? 'What was it back for?' : 'What was it for?';
+    },
+
     // While no category was picked, the shop's name picks it, as it does in the quick box.
     _guess() {
       if (State.editingTxId || this._picked) return;
       const vendor = document.getElementById('tx-vendor').value.trim(), select = document.getElementById('tx-category');
       if (!vendor) return;
-      const type = document.getElementById('tx-type-income').dataset.active === 'true' ? 'income' : 'expense';
+      const type = this._kind === 'income' ? 'income' : 'expense';
       const id = Sorter.pick({ text: vendor, vendor, type, past: this._past || [], rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
       if ([...select.options].some(o => o.value === String(id)) && select.value !== String(id)) { select.value = String(id); select.onchange?.(); }
     },
@@ -2256,7 +2275,7 @@ const Views = {
       document.getElementById('btn-tx-delete').classList.toggle('hidden', !tx);
 
       document.getElementById('tx-date').value = tx?.date || Utils.today();
-      document.getElementById('tx-amount').value = tx?.amount || '';
+      document.getElementById('tx-amount').value = Math.abs(tx?.amount || 0) || '';
       document.getElementById('tx-subcategory').value = tx?.subcategory || '';
       document.getElementById('tx-vendor').value = tx?.vendor || '';
       document.getElementById('tx-notes').value = tx?.notes || '';
@@ -2272,11 +2291,7 @@ const Views = {
       document.getElementById('tx-payment').value = tx?.paymentMethod || 'card';
 
       // Type toggle
-      const isIncome = tx?.type === 'income';
-      document.getElementById('tx-type-expense').classList.toggle('active-expense', !isIncome);
-      document.getElementById('tx-type-income').classList.toggle('active-income', isIncome);
-      document.getElementById('tx-type-expense').dataset.active = (!isIncome).toString();
-      document.getElementById('tx-type-income').dataset.active  = isIncome.toString();
+      this._setType(!tx ? 'expense' : Utils.isRefund(tx) ? 'refund' : tx.type);
 
       // Radio groups
       document.querySelectorAll('input[name="tx-needs-wants"]').forEach(r => r.checked = r.value === (tx?.needsWants||''));
@@ -2311,8 +2326,7 @@ const Views = {
       if (!amount || amount <= 0) { UI.setError('tx-amount-error','Enter a valid amount'); valid=false; }
       if (!valid) return;
 
-      const typeExpBtn = document.getElementById('tx-type-expense');
-      const type = typeExpBtn.dataset.active === 'true' ? 'expense' : 'income';
+      const refund = this._kind === 'refund', type = this._kind === 'income' ? 'income' : 'expense';
       const needsWants   = document.querySelector('input[name="tx-needs-wants"]:checked')?.value || null;
       const fixedVariable = document.querySelector('input[name="tx-fixed-var"]:checked')?.value || null;
       const recurring = document.getElementById('tx-recurring').checked;
@@ -2330,7 +2344,7 @@ const Views = {
       }
 
       const data = {
-        date, amount, type,
+        date, amount, type, refund,
         categoryId: Number(document.getElementById('tx-category').value),
         subcategory: document.getElementById('tx-subcategory').value,
         vendor: document.getElementById('tx-vendor').value,
@@ -2820,8 +2834,8 @@ const Views = {
       const why = { here: 'Already here', moved: 'Payment to a card, or a transfer' };
       const row = e => { const i = this._entries.indexOf(e), cat = State.getCat(e.categoryId); return `<li class="csv-row${e.on ? '' : ' off'}" data-i="${i}">
         <input type="checkbox" ${e.on ? 'checked' : ''} aria-label="Bring in ${Utils.esc(e.vendor || 'this entry')}">
-        <div class="csv-what"><b>${Utils.esc(e.vendor || 'No name')}</b><span>${Utils.fmtDate(e.date)}${e.skip ? ` · ${why[e.skip] || `Looks like your ${Utils.esc(e.same.vendor || 'entry')} of ${Utils.fmtDate(e.same.date)}`}` : ''}</span></div>
-        <div class="csv-sum"><b class="${e.type === 'income' ? 'in' : ''}">${e.type === 'income' ? '+' : '−'}${Utils.fmt(e.amount)}</b>
+        <div class="csv-what"><b>${Utils.esc(e.vendor || 'No name')}</b><span>${Utils.fmtDate(e.date)}${e.refund ? ' · Refund' : ''}${e.skip ? ` · ${why[e.skip] || `Looks like your ${Utils.esc(e.same.vendor || 'entry')} of ${Utils.fmtDate(e.same.date)}`}` : ''}</span></div>
+        <div class="csv-sum"><b class="${e.type === 'income' || e.refund ? 'in' : ''}">${e.type === 'income' || e.refund ? '+' : '−'}${Utils.fmt(e.amount)}</b>
         <select aria-label="Category for ${Utils.esc(e.vendor || 'this entry')}">${State.categories.map(c => `<option value="${c.id}" ${c.id === cat.id ? 'selected' : ''}>${Utils.esc(c.icon)} ${Utils.esc(c.name)}</option>`).join('')}</select></div></li>`; };
       const list = document.getElementById('csv-list');
       list.innerHTML = (fresh.length ? `<ul class="csv-list">${fresh.slice(0, this._shown).map(row).join('')}</ul>` : `<p class="csv-note">Nothing new here. Everything in this file is in PennyWise+ already, or is listed below.</p>`)
@@ -2848,8 +2862,8 @@ const Views = {
     },
 
     _tally() {
-      const on = this._entries.filter(e => e.on), sum = t => on.filter(e => e.type === t).reduce((s, e) => s + e.amount, 0), out = sum('expense'), into = sum('income');
-      document.getElementById('csv-preview-stats').textContent = [out && `${Utils.fmt(out)} out`, into && `${Utils.fmt(into)} in`].filter(Boolean).join(' · ');
+      const on = this._entries.filter(e => e.on), sum = test => on.filter(test).reduce((s, e) => s + e.amount, 0), out = sum(e => e.type === 'expense' && !e.refund), back = sum(e => e.refund), into = sum(e => e.type === 'income');
+      document.getElementById('csv-preview-stats').textContent = [out && `${Utils.fmt(out)} out`, back && `${Utils.fmt(back)} back`, into && `${Utils.fmt(into)} in`].filter(Boolean).join(' · ');
       const go = document.getElementById('btn-csv-import'); go.disabled = !on.length;
       go.textContent = on.length ? `Add ${on.length} ${on.length === 1 ? 'entry' : 'entries'}` : 'Nothing to add';
     },
@@ -2991,21 +3005,21 @@ const Views = {
       const txs   = await Transactions.getByDateRange(startDate,endDate);
       const exp   = txs.filter(t=>t.type==='expense');
       const inc   = txs.filter(t=>t.type==='income');
-      const totalExp = exp.reduce((s,t)=>s+t.amount,0);
+      const rawExp = exp.reduce((s,t)=>s+t.amount,0), totalExp = Math.max(0, rawExp);
       const totalInc = inc.reduce((s,t)=>s+t.amount,0);
-      const net   = totalInc - totalExp;
+      const net   = totalInc - rawExp;
       const rate  = totalInc>0?(net/totalInc*100):0;
 
       const catMap={};
       exp.forEach(t=>{ catMap[t.categoryId]=(catMap[t.categoryId]||0)+t.amount; });
       const catBreakdown = Object.entries(catMap)
-        .map(([id,amt])=>({ cat:State.getCat(Number(id)), amount:amt }))
+        .map(([id,amt])=>({ cat:State.getCat(Number(id)), amount:amt })).filter(c => c.amount > 0)
         .sort((a,b)=>b.amount-a.amount);
 
       const vendorMap={};
       exp.forEach(t=>{ if(t.vendor)vendorMap[t.vendor]=(vendorMap[t.vendor]||0)+t.amount; });
-      const topVendors = Object.entries(vendorMap).map(([v,a])=>({v,a})).sort((a,b)=>b.a-a.a).slice(0,10);
-      const topTx = [...exp].sort((a,b)=>b.amount-a.amount).slice(0,5);
+      const topVendors = Object.entries(vendorMap).map(([v,a])=>({v,a})).filter(x => x.a > 0).sort((a,b)=>b.a-a.a).slice(0,10);
+      const topTx = exp.filter(t => t.amount > 0).sort((a,b)=>b.amount-a.amount).slice(0,5);
 
       // Longer reports say how each month went. Months without a record are left out, since nothing is known about them.
       const byMonth = {};
@@ -3459,20 +3473,13 @@ const App = {
     document.getElementById('btn-tx-export-csv').onclick = () => this.exportCSV(true);
 
     // Transaction type toggle
-    document.getElementById('tx-type-expense').onclick = () => {
-      document.getElementById('tx-type-expense').dataset.active='true';
-      document.getElementById('tx-type-income').dataset.active='false';
-      document.getElementById('tx-type-expense').className='type-toggle-btn active-expense';
-      Views.Transactions._categoriesFor(false, document.getElementById('tx-category').value); Views.Transactions._picked = false; Views.Transactions._guess();
-      document.getElementById('tx-type-income').className='type-toggle-btn';
-    };
-    document.getElementById('tx-type-income').onclick = () => {
-      document.getElementById('tx-type-income').dataset.active='true';
-      document.getElementById('tx-type-expense').dataset.active='false';
-      document.getElementById('tx-type-income').className='type-toggle-btn active-income';
-      Views.Transactions._categoriesFor(true, null); Views.Transactions._picked = false; Views.Transactions._guess();
-      document.getElementById('tx-type-expense').className='type-toggle-btn';
-    };
+    ['expense', 'refund', 'income'].forEach(kind => { document.getElementById(`tx-type-${kind}`).onclick = () => {
+      const view = Views.Transactions, was = view._kind === 'income', now = kind === 'income';
+      if (kind === view._kind) return;
+      view._setType(kind);
+      if (was === now) return;             // a refund has the same categories as what was bought
+      view._categoriesFor(now, now ? null : document.getElementById('tx-category').value); view._picked = false; view._guess();
+    }; });
 
     document.getElementById('tx-vendor').addEventListener('input', () => Views.Transactions._guess());
     document.getElementById('tx-category').addEventListener('change', () => { Views.Transactions._picked = true; });

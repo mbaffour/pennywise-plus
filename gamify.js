@@ -193,7 +193,7 @@ const Gamify = (() => {
     const days = new Map();
     const at = (k) => { if (!days.has(k)) days.set(k, blankDay()); return days.get(k); };
     const today = snap.today;
-    const spentByDate = new Map();      // by the transaction's own date
+    const boughtOn = new Set(), spentByDate = new Map();      // by the transaction's own date
     const tracked = new Map();          // month → set of log days
 
     for (const t of snap.transactions || []) {
@@ -202,6 +202,7 @@ const Gamify = (() => {
       const d = at(k);
       d.entries++;
       if (t.needsWants === 'needs' || t.needsWants === 'wants') d.sorted++;
+      if (t.type === 'expense' && isKey(t.date) && Number(t.amount) > 0) boughtOn.add(t.date);
       if (t.type === 'expense' && isKey(t.date)) spentByDate.set(t.date, (spentByDate.get(t.date) || 0) + (Number(t.amount) || 0));
     }
     for (const c of snap.checkins || []) { const k = dayOf(c); if (k && k <= today) at(k).checkin = true; }
@@ -219,7 +220,7 @@ const Gamify = (() => {
     for (const [k, d] of days) {
       if (isLit(d)) { const m = monthOf(k); if (!tracked.has(m)) tracked.set(m, new Set()); tracked.get(m).add(k); }
     }
-    return { days, spentByDate, tracked };
+    return { days, spentByDate, boughtOn, tracked };
   }
 
   const isLit = (d) => !!d && (d.entries > 0 || d.checkin || d.contributions > 0);
@@ -273,7 +274,7 @@ const Gamify = (() => {
 
   // ── WEEK FACTS (for quests) ───────────────────────────────────────
   function weekFacts(weekKey, ctx) {
-    const { days, spentByDate, budgetMonths, today } = ctx;
+    const { days, spentByDate, boughtOn, budgetMonths, today } = ctx;
     const w = { logDays: 0, entries: 0, sorted: 0, contributions: 0, rulesMade: 0, spent: 0, lastSpent: 0, noSpend: 0,
                 expenses: 0, sortedExpenses: 0, budgetSet: false };
     for (let i = 0; i < 7; i++) {
@@ -284,7 +285,7 @@ const Gamify = (() => {
       if (d) { w.entries += d.entries; w.sorted += d.sorted; w.contributions += d.contributions; w.rulesMade += d.rulesMade; }
       const s = spentByDate.get(k) || 0;
       w.spent += s;
-      if (s === 0 && k < today) w.noSpend++;
+      if (!boughtOn.has(k) && k < today) w.noSpend++;
       if (budgetMonths.has(monthOf(k))) w.budgetSet = true;
       w.lastSpent += spentByDate.get(addDays(k, -7)) || 0;
     }
@@ -297,7 +298,7 @@ const Gamify = (() => {
   function compute(snap) {
     const today = snap.today;
     const goal = Math.max(1, Math.min(7, Math.round(Number(snap.weeklyGoal) || 3)));
-    const { days, spentByDate, tracked } = collect(snap);
+    const { days, spentByDate, boughtOn, tracked } = collect(snap);
 
     const expensesByWeek = new Map();
     for (const t of snap.transactions || []) {
@@ -365,7 +366,7 @@ const Gamify = (() => {
     xp += weekly.metWeeks.length * WEEK_GOAL_XP; ledger.weeks += weekly.metWeeks.length * WEEK_GOAL_XP;
 
     // Quests, every week from the first record to this one
-    const ctx = { days, spentByDate, budgetMonths, today, expensesByWeek };
+    const ctx = { days, spentByDate, boughtOn, budgetMonths, today, expensesByWeek };
     const thisWeek = weekOf(today);
     const litKeys = [...days.keys()].filter((k) => isLit(days.get(k))).sort();
     let questsDone = 0;

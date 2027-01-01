@@ -82,7 +82,7 @@ const Sorter = (() => {
   // ── What was typed → amount, day, direction and what is left ──
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const WEEKDAY = 'sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?', MONTH = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
-  const MONEY_IN = /\b(income|salary|pay ?che(ck|que)|pay ?day|payroll|revenue|freelance|refund(ed)?|reimburse\w*|cash ?back|got paid|paid me|bonus|sold|dividends?)\b|^\+/i;
+  const MONEY_IN = /\b(income|salary|pay ?che(ck|que)|pay ?day|payroll|revenue|freelance|tax refund|reimburse\w*|cash ?back|got paid|paid me|bonus|sold|dividends?)\b|^\+/i;
   const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const back = (today, n) => { const d = new Date(`${today}T12:00`); d.setDate(d.getDate() - n); return keyOf(d); };
   // The last time that day of the year came round.
@@ -95,7 +95,8 @@ const Sorter = (() => {
   }
   function read(typed, today) {
     let text = ` ${String(typed || '').replace(/\s+/g, ' ').trim()} `, date = null;
-    const tags = [], income = MONEY_IN.test(text.trim()) && !(/\btax(es)?\b/i.test(text) && !/refund/i.test(text));
+    const refund = (/\brefund(ed)?\b/i.test(text) && !/\b(tax(es)?|irs|income)\b/i.test(text)) || /^ (?:i )?returned\b(?!.*\bfees?\b)/i.test(text);
+    const tags = [], income = !refund && MONEY_IN.test(text.trim()) && !(/\btax(es)?\b/i.test(text) && !/refund/i.test(text));
     const take = (re, use) => { if (date) return; const m = text.match(re); const found = m && use(m); if (found) { date = found; text = text.replace(m[0], ' '); } };
     text = text.replace(/ #([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)(?= )/gu, (_, tag) => { tags.push(tag); return ''; });
     take(/ (?:the )?day before yesterday(?= )/i, () => back(today, 2)); take(/ (?:yesterday|last night)(?= )/i, () => back(today, 1)); take(/ (?:today|tonight)(?= )/i, () => today);
@@ -125,7 +126,8 @@ const Sorter = (() => {
     let rest = ` ${text.slice(0, pick.at)}${text.slice(pick.end)} `.replace(/\s+/g, ' '), pay = null;
     rest = rest.replace(/ (?:with |by |in |on )?(cash|debit|credit)(?: card)? $/i, (_, way) => { pay = way.toLowerCase(); return ' '; });
     rest = rest.trim().replace(/^(?:i )?(?:spent|paid|bought|got)(?= |$)(?! paid)/i, '').trim().replace(/^(?:on|for|at) /i, '').replace(/ (?:on|for|at|from|to|was|cost)$/i, '').trim();
-    return { amount: Math.round(pick.value * 100) / 100, date, type: income ? 'income' : 'expense', rest, tags, pay };
+    if (refund) rest = ` ${rest} `.replace(/ (?:a )?(?:refund(?:ed)?|returned)(?: (?:from|for|on|at|by|of))?(?= )/gi, '').trim() || rest;
+    return { amount: Math.round(pick.value * 100) / 100, date, type: income ? 'income' : 'expense', refund, rest, tags, pay };
   }
   return { read, pick, byRule, byWord, byName, chosen };
 })();
