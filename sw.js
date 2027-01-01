@@ -1,4 +1,4 @@
-const CACHE = 'pennywise-v19-statement';
+const CACHE = 'pennywise-v20-goals';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './sorter.js', './repeat.js', './receipt.css', './statement.js', './finance-import.js', './charts.js', './charts.css', './art.js', './fun.js', './fun.css', './art.css', './icons.js', './manifest.json', './logo.png',
   './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',

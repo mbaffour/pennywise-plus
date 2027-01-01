@@ -24,7 +24,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Analytics** — spending trends, category breakdowns, merchant analysis, daily heatmap
 - **Income vs Spending comparison** — see exactly what you made vs what you spent
 - **Smart insights** — auto-generated observations about your spending patterns
-- **Savings goals** — track progress toward any financial target
+- **Savings goals** — put money in, take it out, see every move, and read what a month it takes to get there in time
 - **Auto-categorization rules** — merchants auto-match to categories
 - **Sorts what you type** — "25 haircut" goes to Personal Care. Your own rules come first, then what you chose last time, then your category names, then a built-in list. It reads "2 pizzas 24", "gas 40 yesterday", "groceries 60 on 12/28" and "20 refund" too
 - **From your bank** — drop in the CSV your bank or card gives you. Columns, dates and signs are worked out, names are tidied, categories are filled in, and what is here already, card payments and transfers are left out. You check the list first, and the whole import can be undone
