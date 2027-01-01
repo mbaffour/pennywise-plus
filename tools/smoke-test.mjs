@@ -108,7 +108,7 @@ for (const r of ['transactions','budget','analytics','goals','rules','import-exp
 }
 ev(`Router.navigate('rewards')`); await sleep(300);
 const rb = w.document.getElementById('rewards-body');
-check('rewards page lists 11 awards', rb.querySelectorAll('.award').length === 11);
+check('rewards page lists 12 awards', rb.querySelectorAll('.award').length === 12);
 check('rewards page lists 3 quests', rb.querySelectorAll('.quest').length === 3);
 check('rank road has 8 ranks', rb.querySelectorAll('.road li').length === 8);
 // title

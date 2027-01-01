@@ -3,7 +3,7 @@
 /* ── Page colours: used by the banner, the menu icon and the tab bar ── */
 [data-page=transactions], [data-view=transactions] { --page: #28559b; } [data-page=goals], [data-view=goals] { --page: #a8326b; } [data-page=analytics], [data-view=analytics] { --page: #0f6c74; }
 [data-page=reports], [data-view=reports] { --page: #4b3fae; } [data-page=rules], [data-view=rules] { --page: #a84917; } [data-page=import], [data-view=import-export] { --page: #1d6b8f; }
-[data-page=settings], [data-view=settings] { --page: #46506b; } [data-view=rewards] { --page: #5b2e91; } [data-view=budget] { --page: #17684c; } [data-view=dashboard] { --page: #a86a08; }
+[data-page=settings], [data-view=settings] { --page: #46506b; } [data-view=rewards] { --page: #5b2e91; } [data-page=challenges], [data-view=challenges] { --page: #a33a2c; } [data-view=budget] { --page: #17684c; } [data-view=dashboard] { --page: #a86a08; }
 
 .nav-item .nav-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--page); color: #fff; transition: transform var(--t-base); }
 .nav-item .nav-icon .i { width: 16px; height: 16px; stroke-width: 2.2; }
@@ -144,3 +144,42 @@
 @media (max-width: 380px) { .banner-line { font-size: 1.3125rem; } .wizard-steps { gap: 4px; overflow: hidden; } .wizard-step-label { font-size: 12px; } .wizard-step-line { display: none; } }
 #comparison-table-wrap { overflow-x: auto; } .import-export-grid > * { min-width: 0; }
 @media (max-width: 380px) { .wizard-step:not(.active) .wizard-step-label { display: none; } .budget-overall-row { gap: 12px; } .budget-overall-row > * > :last-child { font-size: 1.125rem !important; } }
+
+/* ── Challenges ── */
+.ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 12px; }
+.ch-grid.going { gap: var(--sp-4); align-items: start; grid-auto-flow: dense; margin: var(--sp-5) 0; }
+#challenges-body > .card + .card, #challenges-body > .ch-note { margin-top: var(--sp-5); }
+.ch-card { display: grid; gap: 12px; --tone: #e8705f; }
+.ch-card.ready { --tone: var(--accent); }
+@media (min-width: 720px) { .ch-card.wide { grid-column: span 2; } }
+.ch-card header { display: flex; align-items: center; gap: 12px; }
+.ch-card h3 { font-size: var(--text-base); font-weight: 650; }
+.ch-card small, .ch-idea small { display: block; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.4; }
+.ch-task { line-height: 1.45; }
+.ch-note { font-size: var(--text-sm); }
+.card-header + .ch-note { margin-bottom: var(--sp-4); }
+.ch-idea .stat-icon, .ch-card .stat-icon { flex: none; }
+.ch-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ch-drop { margin-left: auto; }
+.ch-tick[aria-pressed=true] { background: var(--income-dim); color: var(--income); border-color: transparent; }
+.ch-dots { display: flex; gap: 5px; }
+.ch-dots i { flex: 1; max-width: 34px; height: 8px; border-radius: 99px; background: var(--bg-elevated); }
+.ch-dots i.on { background: var(--income); }
+.ch-bar { max-width: none; height: 8px; } .ch-bar i { background: var(--income); }
+.ch-bingo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ch-bingo button { min-height: 68px; padding: 5px 3px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-elevated); color: var(--text-secondary); font: inherit; font-size: 12px; line-height: 1.2; overflow-wrap: break-word; cursor: pointer; transition: background-color var(--t-base), border-color var(--t-base); }
+.ch-bingo button[aria-pressed=true] { background: var(--income-dim); border-color: var(--income); color: var(--text-primary); font-weight: 600; }
+.ch-bingo button.line { background: var(--accent); border-color: var(--accent); color: var(--text-inverse); }
+.ch-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--sp-4); }
+.ch-kinds button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--bg-elevated); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.ch-kinds button[aria-pressed=true] { background: var(--text-primary); color: var(--bg-surface); }
+.ch-idea { --tone: #e8705f; display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: 14px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ch-idea b { display: block; font-size: var(--text-base); font-weight: 650; }
+.ch-idea .ch-meta { margin-top: 3px; }
+@media (hover: hover) { .ch-idea:hover { background: var(--bg-elevated); } }
+.ch-side { display: flex; align-items: center; gap: 4px; }
+#challenges-body .ch-move { border-top: 0; padding: 0; }
+.ch-about { display: grid; gap: 10px; line-height: 1.5; }
+.ch-list { margin: 0; padding-left: 24px; display: grid; gap: 5px; max-height: 34vh; overflow: auto; }
+.ch-list.squares { list-style: none; padding: 0; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+@media (max-width: 380px) { .ch-card { padding-inline: 12px; } .ch-bingo { gap: 4px; } .ch-bingo button { padding-inline: 1px; } }
