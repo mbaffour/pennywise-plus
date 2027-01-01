@@ -1838,52 +1838,13 @@ input.filter-select[type="date"] {
   margin: 0 var(--sp-2);
 }
 
-.confidence-badge {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 700;
-  padding: 2px 5px;
-  border-radius: var(--radius-sm);
-}
 
-.confidence-badge.high   { color: var(--income); background: var(--income-dim); }
-.confidence-badge.medium { color: var(--warning); background: var(--warning-dim); }
-.confidence-badge.low    { color: var(--text-muted); background: var(--bg-elevated); }
 
 /* Import Preview Table */
-.preview-table-wrap {
-  max-height: 300px;
-  overflow-y: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-}
 
-.preview-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-xs);
-  font-family: var(--font-mono);
-}
 
-.preview-table th {
-  position: sticky;
-  top: 0;
-  background: var(--bg-elevated);
-  padding: var(--sp-2) var(--sp-3);
-  text-align: left;
-  border-bottom: 1px solid var(--border-medium);
-  color: var(--text-muted);
-  font-weight: 600;
-}
 
-.preview-table td {
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-}
 
-.preview-table tr.duplicate { background: var(--warning-dim); }
-.preview-table tr.skip { opacity: 0.4; }
 
 /* Export Options */
 .export-options { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -2824,3 +2785,26 @@ body:has(#modal-celebrate-backdrop.open) .xp-pop { visibility: hidden; }
   .report-doc .data-table th, .report-doc .data-table td { padding: 10px 4px; font-size: var(--text-xs); overflow-wrap: anywhere; }
   .report-doc .by-month td { white-space: nowrap; letter-spacing: -0.02em; }
 }
+
+/* ── A file from the bank ── */
+#wizard-steps { scroll-margin-top: 130px; }
+.csv-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: var(--text-sm); }
+.csv-field.hidden { display: none; }
+.csv-field select { width: 200px; max-width: 60%; }
+.csv-note { margin: 10px 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.csv-list { list-style: none; margin: 0; padding: 0; }
+.csv-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.csv-row:last-child { border-bottom: 0; }
+.csv-row > input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.csv-what { flex: 1; min-width: 0; }
+.csv-what b { display: block; font-weight: 600; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.csv-what span { font-size: var(--text-xs); color: var(--text-secondary); }
+.csv-sum { flex: none; width: 150px; text-align: right; }
+.csv-sum b { display: block; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.csv-sum b.in { color: var(--income); }
+.csv-sum select { width: 100%; min-height: 36px; margin-top: 2px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--text-xs); text-align: right; text-align-last: right; }
+.csv-sum option { background: var(--bg-elevated); color: var(--text-primary); }
+.csv-row.off .csv-what, .csv-row.off .csv-sum { opacity: .6; }
+.csv-left { margin-top: 12px; border-top: 1px solid var(--border-subtle); }
+.csv-left summary { padding: 12px 0; min-height: 44px; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.csv-done { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
