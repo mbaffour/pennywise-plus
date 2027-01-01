@@ -273,6 +273,8 @@ const Utils = {
     const diff  = Math.round((today - day) / 86400000);
     if (diff === 0) return 'Today';
     if (diff === 1) return 'Yesterday';
+    if (diff === -1) return 'Tomorrow';
+    if (diff < 0) return diff > -7 ? `in ${-diff} days` : this.fmtDate(iso, 'short');
     if (diff <  7) return `${diff} days ago`;
     return this.fmtDate(iso, 'short');
   },
@@ -410,6 +412,8 @@ const Transactions = {
     const existing = await DB.get('transactions', id);
     if (!existing) return;
     const rec = this._build({ ...existing, ...data });
+    if (existing.recurring && !rec.recurring && existing.seriesId) await this.stopRepeating(existing.seriesId);
+    if (!existing.recurring && rec.recurring) delete rec.seriesId;   // switched on again: a new start, not the gap in between
     await DB.put('transactions', { ...rec, id });
   },
 
@@ -418,9 +422,9 @@ const Transactions = {
   async duplicate(id) {
     const tx = await DB.get('transactions', id);
     if (!tx) return;
-    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, ...rest } = tx;
+    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, seriesId: _s, ...rest } = tx;
     const today = Utils.today();
-    return await DB.put('transactions', { ...rest, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
+    return await DB.put('transactions', { ...rest, recurring: false, recurringInterval: null, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
   },
 
   _build(data) {
@@ -445,6 +449,7 @@ const Transactions = {
       receiptId:        data.receiptId || null,     // entries that came from one receipt share it
       items:            Receipt.cleanItems(data.items),
       createdAt:        data.createdAt || new Date().toISOString(),
+      ...(data.seriesId ? { seriesId: data.seriesId } : {}),      // entries of one repeating bill share it
       ...(data.financeId ? { financeId: data.financeId } : {}),   // where it came from, so it is never brought in twice
     };
   },
@@ -568,29 +573,37 @@ const Transactions = {
     return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([v])=>v);
   },
 
-  async applyRecurring() {
-    const all = await this.getAll();
-    const recurring = all.filter(t => t.recurring && t.recurringInterval);
-    const today = Utils.today();
-    const thisYM = Utils.yearMonth(today);
-    let created = 0;
-
-    for (const tx of recurring) {
-      let shouldCreate = false;
-      if (tx.recurringInterval === 'monthly') {
-        const existing = all.find(t => t.yearMonth === thisYM && t.vendor === tx.vendor && t.amount === tx.amount && t.id !== tx.id);
-        if (!existing && tx.yearMonth !== thisYM) shouldCreate = true;
-      }
-      if (shouldCreate) {
-        const { id, createdAt, financeId, ...rest } = tx;
-        const made = { ...rest, date: today, yearMonth: thisYM, createdAt: new Date().toISOString() };
-        await DB.put('transactions', made);
-        all.push(made);   // last month's copy repeats too, and must not add this month's again
-        created++;
-      }
-    }
-    return created;
+  // Adds what has come round since the last look, each on its own day.
+  applyRecurring() {
+    return this._applying ||= this._applyRecurring().finally(() => { this._applying = null; });
   },
+
+  async _applyRecurring() {
+    const today = Utils.today(), repeats = { ...State.getSetting('repeats', {}) };
+    for (const list of Repeat.unnamed(await this.getAll())) {
+      const seriesId = this._newSeries(), latest = list.reduce((a, t) => t.date > a.date ? t : a);
+      repeats[seriesId] = { last: Repeat.before(latest.date, latest.recurringInterval, `${Utils.yearMonth(today)}-01`) };
+      for (const t of list) await DB.put('transactions', { ...t, seriesId });
+    }
+    const { add, state } = Repeat.due(await this.getAll(), today, repeats);
+    for (const { from, date, id: seriesId } of add) {
+      const { id, createdAt, financeId, receiptData, receiptId, items, ...rest } = from;
+      await DB.put('transactions', { ...rest, seriesId, date, yearMonth: Utils.yearMonth(date), createdAt: new Date().toISOString() });
+    }
+    const now = { ...repeats, ...state };
+    if (JSON.stringify(now) !== JSON.stringify(State.getSetting('repeats', {}))) await State.setSetting('repeats', now);
+    return add.length;
+  },
+
+  _newSeries() { return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`; },
+
+  async stopRepeating(seriesId) {
+    const repeats = State.getSetting('repeats', {});
+    await State.setSetting('repeats', { ...repeats, [seriesId]: { ...repeats[seriesId], stopped: true } });
+  },
+
+  // The series this entry belongs to, while it still goes on.
+  async seriesOf(tx) { return tx?.seriesId ? Repeat.series(await this.getAll(), State.getSetting('repeats', {})).find(s => s.id === tx.seriesId) : undefined; },
 };
 
 // ═══ 7. BUDGETS ══════════════════════════════════════════════════════
@@ -1087,6 +1100,8 @@ const UI = {
   toast(msg, type = 'info', duration = 3500, undoFn = null) {
     const icons = { success:'circle-check', error:'circle-alert', warning:'triangle-alert', info:'info' };
     const stack = document.getElementById('toast-stack');
+    // One plain message at a time; an offer to undo and an error keep their place.
+    stack.querySelectorAll('.toast:not(.error)').forEach(t => { if (!t.querySelector('.toast-undo')) t.remove(); });
     const el = document.createElement('div');
     el.className = `toast ${type}`;
     el.setAttribute('role', type === 'error' ? 'alert' : 'status');
@@ -1217,7 +1232,7 @@ const UI = {
         if (e.key === 'ArrowDown') { e.preventDefault(); this._active = Math.min(this._active+1, items.length-1); this._highlight(items); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); this._active = Math.max(this._active-1, -1); this._highlight(items); }
         else if (e.key === 'Enter' && this._active >= 0 && items[this._active]) {
-          e.preventDefault(); this._input.value = items[this._active].textContent; this._list.classList.remove('open'); this._active=-1;
+          e.preventDefault(); this._take(items[this._active].textContent);
         } else if (e.key === 'Escape') { this._list.classList.remove('open'); }
       });
       document.addEventListener('click', (e) => { if (!this._input.contains(e.target)) this._list.classList.remove('open'); });
@@ -1228,10 +1243,14 @@ const UI = {
       const matches = this._vendors.filter(v => v.toLowerCase().includes(q)).slice(0,8);
       this._list.innerHTML = matches.map(v => `<div class="autocomplete-item">${Utils.esc(v)}</div>`).join('');
       this._list.querySelectorAll('.autocomplete-item').forEach(el => {
-        el.onclick = () => { this._input.value = el.textContent; this._list.classList.remove('open'); }
+        el.onclick = () => this._take(el.textContent);
       });
       this._list.classList.toggle('open', matches.length > 0);
       this._active = -1;
+    },
+    _take(name) {
+      this._input.value = name; this._input.dispatchEvent(new Event('input', { bubbles: true }));
+      this._list.classList.remove('open'); this._active = -1;
     },
     _highlight(items) { items.forEach((el,i) => el.classList.toggle('focused', i===this._active)); }
   },
@@ -1911,6 +1930,15 @@ const Views = {
           <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(c.name)} · ${esc(Utils.fmtRelative(t.date))}</small></span>
           <span class="recent-amount${t.type === 'income' ? ' in' : ''}">${t.type === 'income' ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') || '<p class="muted">No entries in this month.</p>';
 
+      // What repeats, and what was written down ahead, in the next 30 days.
+      const coming = isNow ? Repeat.upcoming(await Transactions.getAll(), today, 30, State.getSetting('repeats', {})) : [];
+      $('home-coming-card').classList.toggle('hidden', !coming.length);
+      const bills = coming.filter(x => x.entry.type === 'expense').reduce((s, x) => s + x.entry.amount, 0);
+      $('home-coming-sum').textContent = bills ? `${Utils.fmt(bills)} in 30 days` : '';
+      $('home-coming').innerHTML = coming.slice(0, 5).map(({ date, entry: t }) => { const c = State.getCat(t.categoryId); return `<button type="button" class="recent-row" onclick="Views.Transactions.openEdit(${Number(t.id)})">
+          <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(Utils.fmtRelative(date))}</small></span>
+          <span class="recent-amount${t.type === 'income' ? ' in' : ''}">${t.type === 'income' ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') + (coming.length > 5 ? `<p class="muted">and ${coming.length - 5} more</p>` : '');
+
       const goals = (await Goals.getAll()).filter(g => Number(g.targetAmount) > 0).sort((a, b) => !!a.completedAt - !!b.completedAt).slice(0, 3);
       $('home-goals-card').classList.toggle('hidden', !goals.length);
       $('home-goals').innerHTML = goals.map(g => { const p = Goals.calcProgress(g); return `<div class="home-goal">${Charts.ring(56, p.pct, tint(g.color))}<div><b>${esc(g.name)}</b><small>${p.remaining > 0 ? `${Utils.fmt(p.remaining)} to go` : 'Reached'}</small></div></div>`; }).join('');
@@ -2197,10 +2225,11 @@ const Views = {
       const tx = await DB.get('transactions', id);
       if (!tx) return;
       await Transactions.delete(id);
+      const goesOn = await Transactions.seriesOf(tx);
       await this.refresh();
       Views.Dashboard.refresh();
       let cancelled = false;
-      UI.toast(`Deleted: ${tx.vendor||Utils.fmt(tx.amount)}`, 'info', 5000, async () => {
+      UI.toast(`Deleted: ${tx.vendor||Utils.fmt(tx.amount)}${goesOn ? `. The next one still comes ${Utils.fmtDate(goesOn.next, 'short')}` : ''}`, 'info', goesOn ? 8000 : 5000, async () => {
         cancelled = true;
         await DB.put('transactions', tx);
         await this.refresh();
@@ -2237,7 +2266,20 @@ const Views = {
       Fun.picker(select, picks);
     },
 
+    // While no category was picked, the shop's name picks it, as it does in the quick box.
+    _guess() {
+      if (State.editingTxId || this._picked) return;
+      const vendor = document.getElementById('tx-vendor').value.trim(), select = document.getElementById('tx-category');
+      if (!vendor) return;
+      const type = document.getElementById('tx-type-income').dataset.active === 'true' ? 'income' : 'expense';
+      const id = Sorter.pick({ text: vendor, vendor, type, past: this._past || [], rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
+      if ([...select.options].some(o => o.value === String(id)) && select.value !== String(id)) { select.value = String(id); select.onchange?.(); }
+    },
+
     _openModal(tx) {
+      this._picked = false;
+      Transactions.getAll().then(all => { this._past = all; });
+      Transactions.getVendors().then(v => { UI.vendorAutocomplete._vendors = v; });
       document.getElementById('modal-tx-title').textContent = tx ? 'Edit entry' : 'Add an entry';
       document.getElementById('btn-tx-delete').classList.toggle('hidden', !tx);
 
@@ -2249,9 +2291,12 @@ const Views = {
       document.getElementById('tx-recurring').checked = !!tx?.recurring;
       document.getElementById('tx-recurring-opts').classList.toggle('hidden', !tx?.recurring);
       document.getElementById('tx-recurring-interval').value = tx?.recurringInterval || 'monthly';
+      const next = document.getElementById('tx-recurring-next');
+      next.textContent = 'It is added by itself on its day.';
+      if (tx?.recurring) Transactions.seriesOf(tx).then(s => { next.textContent = s ? `Next: ${Utils.fmtDate(s.next, 'short')}. Untick to stop it.` : 'Stopped. Untick and tick again to restart it.'; });
 
       this._categoriesFor(tx?.type === 'income', tx?.categoryId);
-      document.getElementById('tx-more').open = !!tx && !!(tx.subcategory || tx.notes || tx.tags?.length || tx.needsWants || tx.fixedVariable || tx.recurring || tx.receiptData);
+      document.getElementById('tx-more').open = !!tx && !!(tx.subcategory || tx.notes || tx.tags?.length || tx.needsWants || tx.fixedVariable || tx.receiptData);
       document.getElementById('tx-payment').value = tx?.paymentMethod || 'card';
 
       // Type toggle
@@ -2328,9 +2373,11 @@ const Views = {
       // A category left as it was guessed is still a guess; one that was picked is remembered.
       const was = State.editingTxId ? await DB.get('transactions', State.editingTxId) : null;
       const moved = !!was && was.categoryId !== data.categoryId;
-      if (!was || moved) data.catBy = 'you';
+      if (!was ? this._picked || !data.vendor.trim() : moved) data.catBy = 'you';
+      else if (!was) data.catBy = 'guess';
       if (State.editingTxId) await Transactions.update(State.editingTxId, data);
       else await Transactions.add(data);
+      if (recurring) await Transactions.applyRecurring();
 
       UI.closeModal('tx');
       UI.toast(moved && data.vendor.trim() && !was.receiptId ? `Saved. Next time, ${data.vendor.trim()} goes in ${State.getCat(data.categoryId).name}` : State.editingTxId ? 'Entry updated' : await Fun.saved(data),'success');
@@ -3275,7 +3322,7 @@ const App = {
       if (State.dashYear === oldY && State.dashMonth === oldM) { State.dashYear = y; State.dashMonth = m; }
       if (State.budgetYear === oldY && State.budgetMonth === oldM) { State.budgetYear = y; State.budgetMonth = m; }
       const added = await Transactions.applyRecurring();
-      if (added > 0) UI.toast(`${added} recurring transaction${added !== 1 ? 's' : ''} added for this month`, 'info');
+      if (added > 0) UI.toast(`${added} recurring transaction${added !== 1 ? 's' : ''} added`, 'info');
       if (Router.current === 'dashboard') await Views.Dashboard.refresh();
       else if (Router.current === 'budget') await Views.Budget.refresh();
       else if (Router.current === 'transactions') await Views.Transactions.refresh();
@@ -3384,10 +3431,8 @@ const App = {
     document.getElementById('btn-tx-delete').onclick = async () => {
       const ok = await UI.confirm('Delete this transaction?','Delete');
       if(!ok)return;
-      await Transactions.delete(State.editingTxId);
-      UI.closeModal('tx'); UI.toast('Deleted','info');
-      await Views.Transactions.refresh();
-      await Views.Dashboard.refresh();
+      UI.closeModal('tx');
+      await Views.Transactions.deleteWithUndo(State.editingTxId);
     };
     document.getElementById('btn-tx-export-csv').onclick = () => this.exportCSV(true);
 
@@ -3396,16 +3441,19 @@ const App = {
       document.getElementById('tx-type-expense').dataset.active='true';
       document.getElementById('tx-type-income').dataset.active='false';
       document.getElementById('tx-type-expense').className='type-toggle-btn active-expense';
-      Views.Transactions._categoriesFor(false, document.getElementById('tx-category').value);
+      Views.Transactions._categoriesFor(false, document.getElementById('tx-category').value); Views.Transactions._picked = false; Views.Transactions._guess();
       document.getElementById('tx-type-income').className='type-toggle-btn';
     };
     document.getElementById('tx-type-income').onclick = () => {
       document.getElementById('tx-type-income').dataset.active='true';
       document.getElementById('tx-type-expense').dataset.active='false';
       document.getElementById('tx-type-income').className='type-toggle-btn active-income';
-      Views.Transactions._categoriesFor(true, null);
+      Views.Transactions._categoriesFor(true, null); Views.Transactions._picked = false; Views.Transactions._guess();
       document.getElementById('tx-type-expense').className='type-toggle-btn';
     };
+
+    document.getElementById('tx-vendor').addEventListener('input', () => Views.Transactions._guess());
+    document.getElementById('tx-category').addEventListener('change', () => { Views.Transactions._picked = true; });
 
     // Recurring toggle
     document.getElementById('tx-recurring').onchange = e => {
@@ -3550,7 +3598,7 @@ const App = {
     document.getElementById('btn-weekly-digest')?.addEventListener('click', async () => {
       const ws = await Transactions.getWeeklySummary(0);
       const text = `PennyWise+ Weekly Summary\n${ws.start} – ${ws.end}\nSpent: ${Utils.fmt(ws.spent)}\nIncome: ${Utils.fmt(ws.income)}\nTop category: ${ws.topCat?.name||'—'}\nNo-spend days: ${ws.noSpendDays} of ${ws.daysSoFar}\nvs last week: ${ws.pctChange>=0?'+':''}${ws.pctChange.toFixed(0)}%`;
-      navigator.clipboard.writeText(text).then(()=>UI.toast('Digest copied to clipboard','success'));
+      navigator.clipboard.writeText(text).then(() => UI.toast('Summary copied', 'success'), () => UI.toast('The browser did not allow copying.', 'error'));
     });
 
     // Keyboard shortcuts
@@ -3605,7 +3653,7 @@ const App = {
 
       // Auto-create recurring transactions
       const created = await Transactions.applyRecurring();
-      if (created > 0) UI.toast(`${created} recurring transaction${created!==1?'s':''} added for this month`,'info');
+      if (created > 0) UI.toast(`${created} recurring transaction${created!==1?'s':''} added`,'info');
 
       this._bindGlobal();
       this._watchDay();
