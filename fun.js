@@ -22,22 +22,15 @@ const Facts = {
   biggest(list) { return this.spent(list).reduce((m, t) => t.amount > (m?.amount ?? 0) ? t : m, null); },
 
   // The weekday that costs the most on average. It needs three weeks, and must stand out by a quarter.
+  // Repeating bills are left out: rent says nothing about what Fridays are like.
   weekday(list, from, to) {
     const n = this.days(from, to); if (n < 21) return null;
     const total = Array(7).fill(0), seen = Array(7).fill(0);
     for (let i = 0; i < n; i++) seen[this.day(this.add(from, i)).getDay()]++;
-    for (const t of this.spent(list)) if (t.date >= from && t.date <= to) total[this.day(t.date).getDay()] += t.amount;
+    for (const t of this.spent(list)) if (!t.recurring && t.date >= from && t.date <= to) total[this.day(t.date).getDay()] += t.amount;
     const avg = total.map((v, i) => v / seen[i]), i = avg.indexOf(Math.max(...avg)), all = total.reduce((a, b) => a + b, 0);
     const rest = (all - total[i]) / (n - seen[i]);
     return avg[i] > 0 && avg[i] >= rest * 1.25 ? { name: this.DAYS[i], avg: avg[i], rest } : null;
-  },
-
-  // Days with nothing spent, counting only days that have happened since records began.
-  quiet(list, from, to) {
-    if (to < from) return 0;
-    const spent = new Set(this.spent(list).filter(t => t.amount > 0).map(t => t.date)); let n = 0;
-    for (let d = from; d <= to; d = this.add(d, 1)) if (!spent.has(d)) n++;
-    return n;
   },
 
   // The category that fell the most against the same days before.
@@ -89,16 +82,16 @@ const Fun = {
 
   // ── Fact tiles above the charts ──
   async tiles(el, m, y) {
-    const p = await Analytics.getPeriod(m, y), today = Utils.today(), f = [];
+    const p = await Analytics.getPeriod(m, y), buys = p.expenses.filter(t => t.amount > 0), f = [];
     const r = Facts.regular(p.expenses), b = Facts.biggest(p.expenses);
     if (r) f.push(['#62a9ec', 'shopping-bag', r.name, `Your regular. ${r.times} times, ${Utils.fmt(r.total)} in all`]);
     if (b) f.push(['#ff8552', 'zap', Utils.fmt(b.amount), `Your biggest buy: ${b.vendor || State.getCat(b.categoryId).name}, ${Utils.fmtDate(b.date, 'short')}`]);
     if (m) {
-      const ym = `${y}-${String(m).padStart(2, '0')}`, end = `${ym}-${Utils.daysInMonth(m, y)}`, all = await Transactions.getAll(), first = all.reduce((x, t) => t.date < x ? t.date : x, today);
-      const q = Facts.quiet(p.expenses, first > `${ym}-01` ? first : `${ym}-01`, end < today ? end : today);
-      if (p.expenses.length) f.push(['#3ec488', 'calendar-check', q ? `${q} day${q === 1 ? '' : 's'}` : 'Every day', q ? 'with nothing spent' : 'had at least one buy']);
+      const ym = `${y}-${String(m).padStart(2, '0')}`, end = `${ym}-${Utils.daysInMonth(m, y)}`;
+      const q = await Challenges.quietDays(`${ym}-01`, end);
+      if (q) f.push(['#3ec488', 'calendar-check', `${q} day${q === 1 ? '' : 's'}`, 'with nothing spent']);
     }
-    if (p.expenses.length > 1) f.push(['#b794f6', 'receipt', Utils.fmt(p.spent / p.expenses.length), `is your average buy, over ${p.expenses.length}`]);
+    if (buys.length > 1) f.push(['#b794f6', 'receipt', Utils.fmt(Facts.sum(buys) / buys.length), `is your average buy, over ${buys.length}`]);
     el.innerHTML = f.map(([c, icon, big, small]) => `<div class="fact" style="--tone:${c}"><span class="stat-icon">${Icon(icon)}</span><b>${Utils.esc(big)}</b><small>${Utils.esc(small)}</small></div>`).join('');
   },
 
@@ -166,7 +159,7 @@ const Fun = {
       if (r) s.push({ c: '#28559b', art: Fun.art('bag'), k: 'They know your face at', t: r.name, d: `${r.times} times, ${fmt(r.total)} in all.` });
       const b = Facts.biggest(exp);
       if (b && exp.length > 1) s.push({ c: '#a84917', art: big(State.getCat(b.categoryId).icon), k: 'Your biggest buy', t: fmt(b.amount), d: `${b.vendor || State.getCat(b.categoryId).name}, on ${Utils.fmtDate(b.date, 'short')}.` });
-      const first = (await Transactions.getAll()).reduce((x, t) => t.date < x ? t.date : x, today), q = Facts.quiet(exp, first > `${ym}-01` ? first : `${ym}-01`, end < today ? end : today);
+      const q = await Challenges.quietDays(`${ym}-01`, end);
       if (q) s.push({ c: '#17684c', art: Fun.art('pig'), k: 'Days with nothing spent', t: `${q}`, d: q === 1 ? 'One day when your money stayed put.' : 'Days when your money stayed put.' });
       const drop = Facts.drop(exp, (await Transactions.getMonthBefore(m, y)).txs);
       if (drop) { const c = State.getCat(drop.id); s.push({ c: '#1d6b8f', art: big(c.icon), k: 'Down the most', t: c.name, d: `${fmt(drop.less)} less than ${running ? 'at this point last month' : 'the month before'}.` }); }
