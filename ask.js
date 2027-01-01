@@ -1,0 +1,104 @@
+// ================================================================
+// ask.js   |   "how much did I spend on food last month?" → an answer
+// Reads the question, finds the entries it is about, and says it in a line. Nothing leaves the device.
+// ================================================================
+const Ask = (() => {
+  const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  const pad = (n) => String(n).padStart(2, '0'), key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, at = (day) => new Date(`${day}T12:00`);
+  const plus = (day, n) => { const d = at(day); d.setDate(d.getDate() + n); return key(d); }, endOf = (ym) => key(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0, 12));
+  const tidy = (s) => s.replace(/\s+/g, ' ').trim(), words = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean), stem = (w) => (w.length > 3 && !w.endsWith('ss') ? w.replace(/(ies|y)$/, 'i').replace(/s$/, '') : w);
+
+  // `week` is the first day of this week, as the rest of the app has it.
+  function span(text, today, week) {
+    const y = +today.slice(0, 4), ym = today.slice(0, 7), prev = key(new Date(y, +today.slice(5, 7) - 2, 1, 12)).slice(0, 7), IN = '\\b(?:(?:in|over|for|during|on) )?(?:the )?';
+    let m = text.match(new RegExp(`${IN}(today|yesterday|(?:this|last|past) (?:week|month|year))\\b`, 'i'));
+    if (m) {
+      const say = m[1].toLowerCase().replace('past', 'last');
+      const [from, to] = { today: [today, today], yesterday: [plus(today, -1), plus(today, -1)], 'this week': [week, today], 'last week': [plus(week, -7), plus(week, -1)], 'this month': [`${ym}-01`, today], 'last month': [`${prev}-01`, endOf(prev)], 'this year': [`${y}-01-01`, today], 'last year': [`${y - 1}-01-01`, `${y - 1}-12-31`] }[say];
+      return { rest: tidy(text.replace(m[0], ' ')), from, to, say };
+    }
+    if ((m = text.match(new RegExp(`${IN}(?:last|past) (\\d{1,3}) (day|week|month)s?\\b`, 'i'))) && +m[1]) return { rest: tidy(text.replace(m[0], ' ')), from: plus(today, 1 - m[1] * { day: 1, week: 7, month: 30 }[m[2].toLowerCase()]), to: today, say: `in the last ${m[1]} ${m[2].toLowerCase()}${+m[1] === 1 ? '' : 's'}` };
+    if ((m = text.match(new RegExp(`\\b(?:in|during|for) (${MONTHS.join('|')})(?: (20\\d\\d))?\\b`, 'i')))) {
+      const n = pad(MONTHS.indexOf(m[1].toLowerCase()) + 1), own = m[2] ? +m[2] : `${y}-${n}` <= ym ? y : y - 1, end = endOf(`${own}-${n}`);
+      return { rest: tidy(text.replace(m[0], ' ')), from: `${own}-${n}-01`, to: end < today ? end : today, say: `in ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}${own === y ? '' : ` ${own}`}` };
+    }
+    if ((m = text.match(/\b(?:(?:in|during|for) )(20\d\d)\b/i))) return { rest: tidy(text.replace(m[0], ' ')), from: `${m[1]}-01-01`, to: +m[1] < y ? `${m[1]}-12-31` : today, say: `in ${m[1]}` };
+    return { rest: text };
+  }
+
+  const KINDS = [
+    ['afford', /^(?:can|could) (?:i|we) (?:still )?(?:afford|spend|buy)\b/i],
+    ['left', /^(?:how much|what)(?:['’]?s| is| do i| do we| have i| have we| can i| can we)?\b.*?\b(?:left|remaining|still spend|can (?:i|we) (?:still )?spend)\b|^how much (?:more )?can (?:i|we) (?:still )?spend\b/i],
+    ['saved', /^how much (?:did|have|do) (?:i|we) (?:saved?|keep|kept)\b/i],
+    ['income', /^(?:how much|what) (?:did|do|have|has) (?:i|we) (?:make|made|earn(?:ed)?|get paid|been paid|bring in)\b|^how much (?:was|is) (?:my|our) income\b|^(?:total )?income\??$/i],
+    ['last', /^(?:when (?:did|was|have)\b(?: (?:i|we|my|our|the))*(?: last)?|(?:when was )?(?:the )?last time(?: (?:i|we))?|how long since(?: (?:i|we))?|last)\b/i],
+    ['times', /^how (?:many times|often|many)\b/i],
+    ['average', /^(?:what(?:['’]?s| is| was) )?(?:(?:my|the|our) )?(?:average|avg|usual)\b/i],
+    ['biggest', /^(?:what(?:['’]?s| is| was|re| are) )?(?:(?:my|the|our) )?(?:biggest|largest|most expensive|highest)\b/i],
+    ['spent', /^(?:how much|what)\b.*?\b(?:spen[dt]|cost|pay|paid|go|went|is|was)\b|^(?:total |money )?spen[dt](?:ing)?(?: (?:on|at|for))?\b|^(?:how much|total)\b/i],
+  ];
+  const SKIP = new Set('a an the i we my our me did do does have has had was were is are it been on at in for of to from with and go went gone buy bought get got pay paid spend spent spending visit take took taken see saw ate eat use used per month week year day average avg usual total much many money time times last entry entries purchase purchases expense expenses thing things cost costs bill out all there any over so far now still left remaining budget make made'.split(' '));
+
+  function read(typed, today, week) {
+    const text = tidy(String(typed || '').replace(/[?!.]+$/, '')), asked = /\?\s*$/.test(typed) || /^(?:how|when|what(?:['’]?s| (?:is|was|did|can|do))|can i|can we|could i)\b/i.test(text);
+    const kind = KINDS.find(([, re]) => re.test(text))?.[0] ?? (asked ? 'spent' : null);
+    if (!kind) return null;
+    const { rest, ...when } = span(text, today, week);
+    if (kind === 'afford') { const n = rest.match(/(\d[\d,]*(?:\.\d+)?)/); return n ? { kind, amount: Number(n[1].replace(/,/g, '')) } : null; }
+    if (!asked && /\d/.test(rest)) return null;                       // "spent 20 on lunch" is an entry
+    const eating = rest.replace(/\b(?:eating|eat|ate|dining) out\b/i, 'restaurants').replace(/\bgo out to eat\b/i, 'restaurants'), topic = words(eating.replace(KINDS.find(([k]) => k === kind)[1], (m) => m.replace(/\b(?:how|when|what|whats|much|many|often|last|biggest|largest|most|expensive|highest|average|avg|usual|long|since|income|save|saved|keep|kept|earn|earned|can)\b/gi, ' '))).filter((w) => !SKIP.has(w));
+    if (!asked && !topic.length && !when.from && !/\bspend(?:ing)?\b/i.test(text)) return null;
+    return { kind, topic: topic.join(' '), ...when };
+  }
+
+  // A category by its name, else the entries with the words in them, else the category the words belong to.
+  function about(topic, { all, categories, sort }) {
+    if (!topic) return { name: '', test: () => true };
+    const own = words(topic).map(stem), inside = (text) => { const w = words(text).map(stem); return own.every((o) => w.some((x) => x === o || (o.length > 3 && x.startsWith(o)))); };
+    const byCat = (c) => c && { name: c.name, category: c.id, test: (t) => t.categoryId === c.id }, cat = categories.find((c) => inside(c.name));
+    if (cat) return byCat(cat);
+    const has = (t) => inside(t.vendor) || inside(t.notes) || (t.tags || []).some(inside), part = (t) => (t.items || []).filter((i) => inside(i.name));
+    const any = all.find(has) || all.find((t) => part(t).length);
+    if (any) return { name: any && inside(any.vendor) && words(any.vendor).length === own.length ? any.vendor : topic, search: topic.length > 4 && !topic.endsWith('ss') ? topic.replace(/s$/, '') : topic, test: (t) => has(t) || part(t).length > 0, of: (t) => (has(t) ? t.amount : Math.min(t.amount, part(t).reduce((s, i) => s + (Number(i.amount) || 0), 0))) };
+    return byCat(categories.find((c) => c.id === sort?.(topic))) || { name: topic, test: () => false, none: true };
+  }
+
+  function answer(q, data) {
+    const { today, money, day, plan } = data, n = (c, w) => `${c} ${c === 1 ? w : w.endsWith('y') ? `${w.slice(0, -1)}ies` : `${w}s`}`, cap = (s) => s && s[0].toUpperCase() + s.slice(1);
+    if (q.kind === 'afford' || (q.kind === 'left' && !q.topic)) {
+      if (!plan) return { title: 'Set a monthly budget first', note: 'Then this can say what is left to spend.', go: 'budget' };
+      const free = plan.left - plan.due, each = (v) => `${money(Math.max(0, v) / plan.days)} a day for ${n(plan.days, 'day')}`, bills = plan.due ? ` after ${money(plan.due)} of bills` : '';
+      if (q.kind === 'left') return { title: free >= 0 ? `${money(free)} left this month${bills}` : `${money(-free)} over this month${bills}`, note: free >= 0 ? cap(each(free)) : `The plan was ${money(plan.budget)}.`, go: 'budget' };
+      return free >= q.amount ? { title: `Yes, it fits your budget`, note: `${money(free - q.amount)} would be left${bills}: ${each(free - q.amount)}.`, go: 'budget' } : { title: `Not within this month's budget`, note: free > 0 ? `There is ${money(free)} left${bills}, so it is ${money(q.amount - free)} too much.` : `Nothing is left${bills}.`, go: 'budget' };
+    }
+    const type = q.kind === 'income' ? 'income' : 'expense', rows = data.all.filter((t) => t.type === type && t.date <= today), on = about(q.kind === 'saved' ? '' : q.topic, { ...data, all: rows }), of = on.of || ((t) => t.amount);
+    const always = ['last', 'biggest'].includes(q.kind) && !q.from, from = q.from || (always ? '0000' : q.kind === 'average' ? null : `${today.slice(0, 7)}-01`), to = q.to || today, say = q.say || (always ? '' : 'this month'), on2 = on.name ? ` on ${on.name}` : '';
+    const mine = rows.filter(on.test).sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt))), within = mine.filter((t) => t.date >= from && t.date <= to), sum = (l) => l.reduce((s, t) => s + of(t), 0), last = mine[mine.length - 1];
+    const show = { search: on.search || '', categoryId: on.category || '', type, dateStart: q.from || (always || q.kind === 'average' ? '' : from), dateEnd: q.to || '' }, one = (t) => `${money(of(t))}${t.vendor && t.vendor !== on.name ? ` at ${t.vendor}` : ''}, ${day(t.date)}`;
+    if (on.none) return { title: `Nothing here about “${q.topic}”`, note: 'Not in your entries, notes, tags or receipts.' };
+    if (q.kind === 'left') {
+      const b = data.budgets.find((x) => x.categoryId === on.category);
+      if (!b) return { title: `No budget for ${on.name}`, note: `${money(sum(within))} spent ${say}.`, go: 'budget' };
+      const left = b.amount - sum(within); return { title: left >= 0 ? `${money(left)} left for ${on.name}` : `${money(-left)} over on ${on.name}`, note: `${money(sum(within))} of ${money(b.amount)} spent this month.`, show };
+    }
+    if (q.kind === 'saved') {
+      const into = data.all.filter((t) => t.type === 'income' && t.date >= from && t.date <= to).reduce((s, t) => s + t.amount, 0), out = sum(within), net = into - out;
+      if (!into) return { title: `No income added ${say}`.trim(), note: out ? `${money(out)} went out, so what was kept is not known.` : 'Nothing logged yet.' };
+      return { title: net >= 0 ? `${money(net)} kept ${say}` : `${money(-net)} more out than in ${say}`, note: `${money(into)} in, ${money(out)} out.` };
+    }
+    if (q.kind === 'last') { const t = within[within.length - 1]; return t ? { title: `${cap(data.ago(t.date))}: ${money(of(t))}${t.vendor ? ` at ${t.vendor}` : on2}`, note: `${day(t.date)}. ${n(mine.length, 'time')} in all.`, show: { ...show, dateStart: '', dateEnd: '' } } : { title: `Nothing${on2} ${say}`.trim(), note: last ? `The last was ${one(last)}.` : 'Nothing logged yet.' }; }
+    if (q.kind === 'average') {
+      // Whole months only, and only from the first entry on: a month not tracked is not a month of nothing.
+      const first = rows.reduce((a, t) => (t.date < a ? t.date : a), today).slice(0, 7), months = []; for (let i = 1; i <= 6; i++) { const ym = key(new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 - i, 1, 12)).slice(0, 7); if (ym >= first) months.push(ym); }
+      if (!months.length) return { title: `${money(sum(mine.filter((t) => t.date.startsWith(today.slice(0, 7)))))}${on2} so far this month`, note: 'An average needs one whole month.', show };
+      const total = sum(mine.filter((t) => months.includes(t.date.slice(0, 7)))); return { title: `${money(total / months.length)} a month${on2}`, note: `Over the last ${n(months.length, 'whole month')}.`, show };
+    }
+    if (!within.length) return { title: `${type === 'income' ? 'No income' : 'Nothing spent'}${on2} ${say}`.trim(), note: last ? `The last was ${one(last)}.` : 'Nothing logged yet.' };
+    const top = within.reduce((a, t) => (of(t) > of(a) ? t : a));
+    if (q.kind === 'biggest') return { title: `${money(of(top))}${top.vendor ? ` at ${top.vendor}` : ''}`, note: `${day(top.date)}. The biggest${on2} ${say || 'so far'}.`.replace(/\s+/g, ' '), show };
+    if (q.kind === 'times') return { title: `${n(within.length, 'time')}${on2} ${say}`, note: `${money(sum(within))} in all, ${money(sum(within) / within.length)} each.`, show };
+    return { title: `${money(sum(within))}${type === 'income' ? ' came in' : on2} ${say}`, note: within.length === 1 ? `One entry${top.vendor && top.vendor !== on.name ? `: ${top.vendor}` : ''}, ${day(top.date)}.` : `${n(within.length, 'entry')}. The biggest was ${one(top)}.`, show };
+  }
+  return { read, answer };
+})();
+if (typeof module !== 'undefined') module.exports = Ask;

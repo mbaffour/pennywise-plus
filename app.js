@@ -873,12 +873,12 @@ const Analytics = {
 
   async healthScore(month, year) {
     const { totalExpense, totalIncome, netSavings, savingsRate } = await Transactions.getSummary(month, year);
-    if (totalIncome === 0 && totalExpense === 0) return null;
+    if (totalIncome === 0) return null; // without income there is no savings rate to judge
     const targetRate = State.getSetting('savingsGoalRate', CONFIG.DEFAULT_SAVINGS_RATE);
     let score = 0;
 
     // Savings rate (30 pts)
-    score += Math.min(30, (savingsRate / targetRate) * 30);
+    score += Math.max(0, Math.min(30, (savingsRate / (targetRate || 1)) * 30));
 
     // Budget adherence (25 pts)
     const progress = await Budgets.getProgress(month, year);
@@ -899,10 +899,8 @@ const Analytics = {
     }
 
     // Spending trend (15 pts) — lower than last month
-    const trend = await this.getMonthlyTrend(2);
-    if (trend.length === 2) {
-      score += trend[1].expense <= trend[0].expense ? 15 : 5;
-    } else { score += 10; }
+    const before = (await Transactions.getMonthBefore(month, year)).txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    score += before > 0 ? (totalExpense <= before ? 15 : 5) : 10;
 
     // Goal progress (10 pts)
     const goals = await Goals.getAll();
@@ -1220,6 +1218,30 @@ const QuickEntry = {
     const { amount, type, tags } = said;
     const categoryId = Sorter.pick({ text: said.rest, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
     return { amount, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}) };
+  },
+
+  // "How much did I spend on food last month?" gets an answer, not an entry.
+  async ask(text) {
+    const today = Utils.today(), q = Ask.read(text, today, Utils.weekBounds(0).start);
+    if (!q) return false;
+    const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear(), ov = await Budgets.getOverallProgress(m, y);
+    const a = Ask.answer(q, {
+      all: await Transactions.getAll(), categories: State.categories.filter(c => c.id !== 18), sort: Sorter.byWord, today, money: n => Utils.fmt(n), day: d => Utils.fmtDate(d, 'short'), ago: d => Utils.fmtRelative(d),
+      budgets: await Budgets.getForMonth(m, y), plan: ov.set ? { budget: ov.budgeted, left: ov.budgeted - ov.spent, due: ov.due, days: Utils.daysInMonth(m, y) - now.getDate() + 1 } : null,
+    });
+    const box = document.getElementById('quick-answer'), close = () => { box.classList.add('hidden'); box.innerHTML = ''; };
+    box.innerHTML = `<div><strong>${Utils.esc(a.title)}</strong><span>${Utils.esc(a.note)}</span></div>${a.show || a.go ? `<button type="button" class="btn btn-secondary btn-sm" data-open>${a.show ? 'See them' : 'Open budget'}</button>` : ''}<button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
+    box.classList.remove('hidden');
+    box.querySelector('[data-shut]').onclick = close;
+    const open = box.querySelector('[data-open]');
+    if (open) open.onclick = () => {
+      close();
+      if (a.go) return App.navigate(a.go);
+      State.txFilters = { search: '', type: '', month: '', year: '', payment: '', ...a.show, categoryId: String(a.show.categoryId || '') };
+      State.txPage = 1;
+      App.navigate('transactions');
+    };
+    return true;
   },
 
   async handle(text) {
@@ -1755,9 +1777,10 @@ const Views = {
       // Stats
       Viz.count('stat-income', `in-${m}-${y}`, totalIncome, Utils.money);
       Viz.count('stat-expense', `out-${m}-${y}`, totalExpense, Utils.money);
-      document.getElementById('stat-savings').textContent = `${netSavings < 0 ? '−' : ''}${Utils.fmt(netSavings)}`;
-      document.getElementById('stat-savings').className   = `stat-value ${netSavings >= 0 ? 'savings' : 'negative'}`;
-      document.getElementById('stat-savings-rate').textContent = `${Math.max(0,savingsRate).toFixed(0)}% saved`;
+      const noIncome = !(totalIncome > 0);
+      document.getElementById('stat-savings').textContent = noIncome ? '—' : `${netSavings < 0 ? '−' : ''}${Utils.fmt(netSavings)}`;
+      document.getElementById('stat-savings').className   = `stat-value ${noIncome ? '' : netSavings >= 0 ? 'savings' : 'negative'}`;
+      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : `${Math.max(0,savingsRate).toFixed(0)}% saved`;
 
       // Hero: what is left of the plan, or the month's net when there is no plan
       await this._renderHero(period, m, y, summary);
@@ -1766,12 +1789,10 @@ const Views = {
       // Health score (month only)
       if (period === 'month') {
         const score = await Analytics.healthScore(m, y);
-        if (score !== null) {
-          const el = document.getElementById('stat-health');
-          el.textContent = score;
-          el.className = `stat-value ${score>=40?'':'negative'}`;
-          document.getElementById('stat-health-label').textContent = score>=70?'Healthy finances':score>=40?'Doing okay':'Needs attention';
-        }
+        const el = document.getElementById('stat-health');
+        el.textContent = score ?? '—';
+        el.className = `stat-value ${score === null || score>=40?'':'negative'}`;
+        document.getElementById('stat-health-label').textContent = score === null ? 'Add income to see this' : score>=70?'Healthy finances':score>=40?'Doing okay':'Needs attention';
       }
 
       // Six-month trend. Pointing at a month puts its figures in the headline.
@@ -1990,12 +2011,13 @@ const Views = {
           foot.innerHTML = left >= 0 ? `<span class="hero-pill">${Icon('shield-check')} ${isCurrent ? 'Exactly on budget' : 'Finished under budget'}</span>` : `<span class="hero-pill">${Icon('triangle-alert')} Over plan</span>`;
         }
       } else {
-        const net = summary.netSavings;
-        $('hero-label').textContent = net >= 0 ? 'Net saved' : 'Spent more than earned';
+        // Without any income entered, what was earned is not known, so nothing was overspent.
+        const unknown = !(summary.totalIncome > 0) && summary.totalExpense > 0, net = unknown ? summary.totalExpense : summary.netSavings;
+        $('hero-label').textContent = unknown ? (isCurrent ? 'Spent so far' : 'Spent') : net >= 0 ? 'Net saved' : 'Spent more than earned';
         Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
-        $('hero-meta').textContent = `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
-        this._mood(net >= 0 ? 'good' : 'over', summary.totalIncome > 0 ? net / summary.totalIncome : 0);
+        $('hero-meta').textContent = unknown ? 'No income added for this month yet' : `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
+        if (unknown) this._mood('calm'); else this._mood(net >= 0 ? 'good' : 'over', summary.totalIncome > 0 ? net / summary.totalIncome : 0);
         foot.innerHTML = `<button class="btn btn-secondary btn-sm" onclick="App.navigate('budget')">${Icon('wallet')} Set a monthly budget</button><span class="muted">to see what's left to spend each day</span>`;
       }
     },
@@ -3364,8 +3386,8 @@ const App = {
       if (e.key !== 'Enter') return;
       const val = e.target.value.trim();
       if (!val) return;
-      await QuickEntry.handle(val);
-      e.target.value = '';
+      // What could not be read stays, to be put right.
+      if (await QuickEntry.ask(val) || await QuickEntry.handle(val) !== null) e.target.value = '';
     });
 
     // Add transaction buttons
