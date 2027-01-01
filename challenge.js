@@ -132,6 +132,14 @@ const Challenge = (() => {
     for (const g of snap.goals || []) for (const c of Array.isArray(g.contributions) ? g.contributions : []) { const on = dayOf(c?.date); if (on && Number(c.amount) > 0) { deposits.add(on); made.add(on); known.add(on); } }
     return { made, known, bought, tagged, spent, deposits, today: snap.today };
   }
+  // Days from `from` to `to` with nothing spent, as far as anyone can tell: something was written
+  // down that day, or a few days at most lie between two days that were. Other days are unknown.
+  function quietDays(snap, from, to) {
+    const f = facts(snap), out = new Set(snap.transactions.filter(t => t.type === 'expense' && Number(t.amount) > 0).map(t => t.date)), near = [1, 2, 3];
+    const settled = (k) => f.known.has(k) || (k < f.today && near.some(a => f.known.has(add(k, -a)) && near.some(b => a + b <= 4 && f.known.has(add(k, b)))));
+    let n = 0; for (let k = from; k <= to && k <= f.today; k = add(k, 1)) if (!out.has(k) && settled(k)) n++;
+    return n;
+  }
   const sumDays = (map, from, to) => { let s = 0; for (const [k, v] of map) if (k >= from && k <= to) s += v; return s; };
 
   // Where one stands. `run` is { id, key, start, marks, done? }.
@@ -200,7 +208,7 @@ const Challenge = (() => {
     return out;
   }
   const money = (text, fmt) => text.replace(/\{(\d+)\}/g, (_, n) => fmt(Number(n)));
-  return { IDEAS, GROUPS, MOVES, MOST, MOVE_XP, PAID_A_WEEK, ideaOf, worth, lengthOf, cardOrder, facts, state, open, finished, choices, picked, moveOn, earned, money, dayOfMark, add, weekOf };
+  return { IDEAS, GROUPS, MOVES, MOST, MOVE_XP, PAID_A_WEEK, ideaOf, worth, lengthOf, cardOrder, facts, quietDays, state, open, finished, choices, picked, moveOn, earned, money, dayOfMark, add, weekOf };
 })();
 if (typeof module !== 'undefined') module.exports = Challenge;
 
@@ -216,7 +224,10 @@ const Challenges = {
     return { runs, moves: c?.moves && typeof c.moves === 'object' ? c.moves : {} };
   },
   async save(patch) { await State.setSetting('challenges', { ...this.data(), ...patch }); },
-  async facts() { const [transactions, goals] = await Promise.all([DB.getAll('transactions'), DB.getAll('goals')]); return Challenge.facts({ transactions, goals, checkins: Rank.prefs().checkins || [], today: Utils.today() }); },
+  async snap() { const [transactions, goals] = await Promise.all([DB.getAll('transactions'), DB.getAll('goals')]); return { transactions, goals, checkins: Rank.prefs().checkins || [], today: Utils.today() }; },
+  async facts() { return Challenge.facts(await this.snap()); },
+  async quietDays(from, to) { return Challenge.quietDays(await this.snap(), from, to); },
+  between(from, to) { return this.data().runs.filter(r => r.done && r.done >= from && r.done <= to).map(r => ({ run: r, idea: Challenge.ideaOf(r.key) })).filter(r => r.idea).sort((a, b) => a.run.done.localeCompare(b.run.done)); },
 
   // One thing at a time, so a double tap does not do it twice.
   async act(job) {
