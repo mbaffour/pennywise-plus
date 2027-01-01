@@ -17,8 +17,9 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Tap an emoji to categorise** — the add form shows the categories you use most, and folds the rest away
 - **Left to spend** — Home leads with what's left of this month's budget and a safe daily amount, with a jar of coins that empties as you spend, beside your rank. The card is green on pace, amber ahead of pace and red over budget
 - **Transaction tracking** — expenses & income with categories, tags, receipts, and smart labels
+- **Name it, sort it, change it** — every expense and income has a name and a category, and you can make a new category while adding it. Tap any entry to change or delete it
 - **Receipt scanning** — take a photo and get the store, date, total and items, each sorted into a category, to check before saving. It is read on your device (English, printed receipts); the first scan loads about 7 MB, then it works offline
-- **Things you bought** — every scanned item, how often and at what price, under Analytics → Merchants
+- **Things you bought** — every scanned item, how often and at what price, under Analytics → By name
 - **Quick Entry bar** — type `"47.50 groceries"` to instantly log a transaction
 - **Monthly & weekly budgets** — per-category limits with progress bars and overspend alerts
 - **Analytics** — spending trends, category breakdowns, merchant analysis, daily heatmap

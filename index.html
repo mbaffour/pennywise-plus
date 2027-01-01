@@ -397,7 +397,7 @@
         <div class="filter-bar" id="tx-filter-bar">
           <div class="filter-search">
             <span class="filter-search-icon"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></span>
-            <input type="text" id="tx-search" placeholder="Search vendor, notes, tags…" aria-label="Search transactions">
+            <input type="text" id="tx-search" placeholder="Search name, notes, tags…" aria-label="Search transactions">
           </div>
           <button class="btn btn-secondary filter-toggle" id="btn-tx-filters" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-list-filter"/></svg> Filters <b id="tx-filter-count"></b></button>
           <select class="filter-select" id="tx-filter-month" aria-label="Filter by month">
@@ -430,7 +430,7 @@
             <thead>
               <tr>
                 <th data-sort="date">Date</th>
-                <th data-sort="vendor">Vendor</th>
+                <th data-sort="vendor">Name</th>
                 <th data-sort="category">Category</th>
                 <th data-sort="amount">Amount</th>
                 <th>Method</th>
@@ -547,7 +547,7 @@
         <div class="tab-bar" role="tablist">
           <button class="tab-btn active" role="tab" data-tab="spending" aria-selected="true">Spending</button>
           <button class="tab-btn" role="tab" data-tab="trends" aria-selected="false">Trends</button>
-          <button class="tab-btn" role="tab" data-tab="merchants" aria-selected="false">Merchants</button>
+          <button class="tab-btn" role="tab" data-tab="merchants" aria-selected="false">By name</button>
           <button class="tab-btn" role="tab" data-tab="breakdown" aria-selected="false">Breakdown</button>
           <button class="tab-btn" role="tab" data-tab="calendar" aria-selected="false">Calendar</button>
         </div>
@@ -607,7 +607,7 @@
         <div class="tab-content" id="tab-merchants">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Top merchants</div>
+              <div class="card-title">Where most went</div>
             </div>
             <div id="chart-merchants"></div>
           </div>
@@ -1219,23 +1219,27 @@
         <div class="form-error hidden" id="tx-amount-error"></div>
       </div>
 
-      <div class="form-group">
-        <span class="form-label" id="tx-pick-label">What was it for?</span>
-        <div class="picks" id="tx-picks" role="group" aria-labelledby="tx-pick-label"></div>
-        <select class="picks-select" id="tx-category" tabindex="-1" aria-hidden="true"></select>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group autocomplete-wrap">
-        <label class="form-label" for="tx-vendor">Merchant</label>
-        <input type="text" class="form-input" id="tx-vendor" placeholder="e.g. Whole Foods" autocomplete="off">
+      <div class="form-group autocomplete-wrap">
+        <label class="form-label" for="tx-vendor">Name</label>
+        <input type="text" class="form-input" id="tx-vendor" placeholder="e.g. Lunch, Rent, Whole Foods" autocomplete="off">
         <div class="autocomplete-list" id="vendor-autocomplete"></div>
       </div>
-        <div class="form-group">
-          <label class="form-label" for="tx-date">Date</label>
-          <input type="date" class="form-input" id="tx-date" required>
-          <div class="form-error hidden" id="tx-date-error"></div>
+
+      <div class="form-group">
+        <span class="form-label" id="tx-pick-label">Category</span>
+        <div class="picks" id="tx-picks" role="group" aria-labelledby="tx-pick-label"></div>
+        <select class="picks-select" id="tx-category" tabindex="-1" aria-hidden="true"></select>
+        <div class="new-cat hidden" id="tx-new-cat">
+          <label class="form-label" for="tx-new-cat-icon">Emoji<input type="text" class="form-input" id="tx-new-cat-icon" placeholder="🏷️" maxlength="8" autocomplete="off"></label>
+          <label class="form-label" for="tx-new-cat-name">New category<input type="text" class="form-input" id="tx-new-cat-name" placeholder="e.g. Pets" maxlength="40" autocomplete="off"></label>
+          <button type="button" class="btn btn-secondary" id="btn-tx-new-cat">Add</button>
         </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="tx-date">Date</label>
+        <input type="date" class="form-input" id="tx-date" required>
+        <div class="form-error hidden" id="tx-date-error"></div>
       </div>
 
         <div class="form-group">
@@ -1432,7 +1436,7 @@
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label" for="rule-pattern">Merchant contains</label>
+        <label class="form-label" for="rule-pattern">Name contains</label>
         <input type="text" class="form-input" id="rule-pattern" placeholder='e.g. Whole Foods or /netflix/i'>
         <div class="form-hint">Plain text = contains match. Wrap in / / for regex.</div>
       </div>
