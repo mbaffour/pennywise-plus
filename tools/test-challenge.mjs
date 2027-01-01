@@ -67,5 +67,15 @@ ok('three a week are paid, all are counted, and a move a day', () => {
   const e = C.earned([...runs, run('sell5', T)], { [T]: { done: true }, [back(1)]: { other: true } }); assert.equal(e.finished, 5); assert.equal(e.xp, 3 * 40 + 50 + 10);
   const d = G.compute({ today: T, challenges: e }); assert.equal(d.xp, e.xp); assert.equal(d.badges.find(b => b.id === 'challenges').tier, 2); assert.equal(G.compute({ today: T }).xp, 0);
 });
+ok('a no-spend day is one somebody knows about', () => {
+  const q = (transactions, checkins = []) => C.quietDays({ transactions, checkins, goals: [], today: T }, back(30), T);
+  assert.equal(q([]), 0);
+  assert.equal(q([t(back(20)), t(back(5))]), 0);                                     // two weeks of silence
+  assert.equal(q([t(back(9)), t(back(5))]), 3);                                      // a few days between two that are known
+  assert.equal(q([t(back(9)), t(back(4))]), 0);
+  assert.equal(q([t(back(2))]), 0); assert.equal(q([t(back(2))], [back(1), T]), 2); // checked in counts, today too
+  assert.equal(q([t(back(2), 900, { recurring: true })], [back(2)]), 0);             // money did go out
+  assert.equal(q([t(back(2), -20)]), 1);
+});
 ok('one from a newer version is left alone', () => assert.equal(C.state(run('later', T), f()), null));
 console.log(`${n} checks passed`);

@@ -558,15 +558,14 @@ const Transactions = {
     const topCatId = Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
     const topCat = topCatId ? State.getCat(Number(topCatId[0])) : null;
 
-    const daySet = new Set(curr.filter(t=>t.type==='expense' && t.amount > 0).map(t=>t.date));
     const days = [];
     const s = new Date(start + 'T00:00:00');
     for (let i=0;i<7;i++) {
       const d = Utils._toIso(new Date(s.getFullYear(), s.getMonth(), s.getDate()+i));
       days.push(d);
     }
-    // A day still to come is not a no-spend day
-    const past = days.filter(d => d <= Utils.today()), noSpendDays = past.filter(d => !daySet.has(d)).length;
+    // A day still to come is not a no-spend day, and neither is one nobody wrote anything down for
+    const past = days.filter(d => d <= Utils.today()), noSpendDays = await Challenges.quietDays(start, end);
     const pctChange = prevSpent > 0 ? ((spent - prevSpent) / prevSpent) * 100 : 0;
 
     return { spent, income, net: income - raw, prevSpent, pctChange, topCat, noSpendDays, daysSoFar: past.length, start, end, days };
@@ -924,7 +923,7 @@ const Analytics = {
 // ═══ 11. INSIGHTS ════════════════════════════════════════════════════
 const Insights = {
   async generate(month, year) {
-    const items = [], now = new Date(), isNow = month === now.getMonth() + 1 && year === now.getFullYear();
+    const items = [], now = new Date(), isNow = month === now.getMonth() + 1 && year === now.getFullYear(), when = isNow ? 'this month' : `in ${Utils.monthLabel(month, year).split(' ')[0]}`;
     try {
       const summary  = await Transactions.getSummary(month, year);
       const { totalExpense, totalIncome, netSavings, savingsRate, byCategory, topVendors, expenses } = summary;
@@ -935,9 +934,9 @@ const Insights = {
       const target = State.getSetting('savingsGoalRate', CONFIG.DEFAULT_SAVINGS_RATE);
       if (totalIncome > 0) {
         if (savingsRate >= target) {
-          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income this month, above your ${target}% target.` });
+          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income ${when}, above your ${target}% target.` });
         } else if (savingsRate < 0) {
-          items.push({ type:'alert', icon:'circle-alert', title:'Spending is above income', body:`You spent ${Utils.fmt(Math.abs(netSavings))} more than you earned this month.` });
+          items.push({ type:'alert', icon:'circle-alert', title:'Spending is above income', body:`You spent ${Utils.fmt(Math.abs(netSavings))} more than you earned ${when}.` });
         } else {
           items.push({ type:'info', icon:'lightbulb', title:'Savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income. Your goal is ${target}%. ${target - savingsRate > 5 ? `Consider reducing discretionary spending.` : `Getting close!`}` });
         }
@@ -948,7 +947,7 @@ const Insights = {
       if (topCat) {
         const cat = State.getCat(Number(topCat[0]));
         const pct = totalExpense > 0 ? ((topCat[1]/totalExpense)*100).toFixed(0) : 0;
-        items.push({ type:'info', icon:'shopping-bag', title:`Top category: ${cat.name}`, body:`${cat.name} accounts for ${pct}% of expenses this month (${Utils.fmt(topCat[1])}).` });
+        items.push({ type:'info', icon:'shopping-bag', title:`Top category: ${cat.name}`, body:`${cat.name} accounts for ${pct}% of expenses ${when} (${Utils.fmt(topCat[1])}).` });
       }
 
       // Budget warnings
@@ -960,7 +959,7 @@ const Insights = {
         items.push({ type:'alert', icon:'triangle-alert', title:'Budget exceeded', body:`${c.name} is over budget by ${Utils.fmt(over[0].spent - over[0].amount)}.` });
       } else if (warning.length > 0) {
         const c = State.getCat(warning[0].categoryId);
-        items.push({ type:'warning', icon:'gauge', title:'Budget warning', body:`${c.name} is at ${warning[0].pct.toFixed(0)}% of budget with days remaining.` });
+        items.push({ type:'warning', icon:'gauge', title:'Budget warning', body:`${c.name} is at ${warning[0].pct.toFixed(0)}% of budget${isNow ? ' with days remaining' : ''}.` });
       }
 
       // Month-over-month spike
@@ -975,10 +974,10 @@ const Insights = {
       }
 
       // Recurring subscriptions
-      const recurringTxs = expenses.filter(t => t.recurring);
+      const recurringTxs = expenses.filter(t => t.recurring && t.amount > 0);
       if (recurringTxs.length > 0) {
         const total = recurringTxs.reduce((s,t)=>s+t.amount,0);
-        items.push({ type:'info', icon:'repeat', title:'Recurring expenses', body:`${recurringTxs.length} recurring items totaling ${Utils.fmt(total)}/month.` });
+        items.push({ type:'info', icon:'repeat', title:'Repeating bills', body:`${recurringTxs.length === 1 ? 'One repeating bill' : `${recurringTxs.length} repeating bills`} came to ${Utils.fmt(total)} ${when}.` });
       }
 
       // Top vendor concentration
@@ -991,11 +990,9 @@ const Insights = {
       }
 
       // No-spend days
-      const days = isNow ? new Date().getDate() : Utils.daysInMonth(month, year);
-      const spendDays = new Set(expenses.map(t=>t.date)).size;
-      const noDays = days - spendDays;
+      const mm = `${year}-${String(month).padStart(2, '0')}`, noDays = await Challenges.quietDays(`${mm}-01`, `${mm}-${Utils.daysInMonth(month, year)}`);
       if (noDays > 0) {
-        items.push({ type:'positive', icon:'calendar-check', title:`${noDays} no-spend day${noDays === 1 ? '' : 's'}`, body:`You had ${noDays} day${noDays === 1 ? '' : 's'} with no spending this month — money that stayed yours.` });
+        items.push({ type:'positive', icon:'calendar-check', title:`${noDays} no-spend day${noDays === 1 ? '' : 's'}`, body:`You had ${noDays} day${noDays === 1 ? '' : 's'} with nothing spent ${when}. Days without any record are not counted.` });
       }
 
     } catch(e) { console.error('Insights error', e); }
@@ -3032,6 +3029,7 @@ const Views = {
       const months = Object.keys(byMonth).sort(), oneYear = months[0]?.slice(0, 4) === months[months.length - 1]?.slice(0, 4), change = totalExp - before;
       const versus = !earlier.length ? '' : Math.abs(change) < 0.005 ? 'The same as before' : `${Utils.fmt(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${was.open ? 'by this point last time' : 'the time before'}`;
 
+      const won = Challenges.between(startDate, endDate), quiet = await Challenges.quietDays(startDate, endDate);
       const preview = document.getElementById('report-preview');
       preview.innerHTML = `<div class="report-doc" id="report-doc">
         <div class="report-doc-header">
@@ -3045,8 +3043,9 @@ const Views = {
             <div class="report-stat"><span class="report-stat-label">Total Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Total Expenses</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
             <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${signed(net)}</span></div>
-            <div class="report-stat"><span class="report-stat-label">Savings Rate</span><span class="report-stat-value">${rate.toFixed(1)}%</span></div>
+            <div class="report-stat"><span class="report-stat-label">Savings Rate</span><span class="report-stat-value">${totalInc > 0 ? `${rate.toFixed(1)}%` : '—'}</span></div>
             <div class="report-stat"><span class="report-stat-label">Transactions</span><span class="report-stat-value">${txs.length}</span></div>
+            ${quiet ? `<div class="report-stat"><span class="report-stat-label">No-Spend Days</span><span class="report-stat-value">${quiet}</span></div>` : ''}
           </div>
         </div>
 
@@ -3073,6 +3072,14 @@ const Views = {
             <tbody>${topVendors.map(({v,a})=>`<tr><td>${Utils.esc(v)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(a)}</td></tr>`).join('')}</tbody>
           </table>
         </div>`:''}
+
+        ${won.length ? `<div class="report-section">
+          <div class="report-section-title">Challenges Finished</div>
+          <table class="data-table" style="font-size:var(--text-sm)">
+            <thead><tr><th>Challenge</th><th>Finished</th></tr></thead>
+            <tbody>${won.map(({ run, idea }) => `<tr><td>${Utils.esc(idea.title)}</td><td>${Utils.fmtDate(run.done, 'short')}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>` : ''}
 
         ${topTx.length?`<div class="report-section">
           <div class="report-section-title">Largest Transactions</div>
