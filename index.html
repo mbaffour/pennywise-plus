@@ -145,14 +145,15 @@
           type="text"
           class="quick-entry-input"
           id="quick-entry-input"
-          placeholder='Quick add: "47.50 groceries"'
-          aria-label="Quick add transaction"
+          placeholder='"47.50 groceries" or "food this month?"'
+          aria-label="Add an entry or ask a question"
           autocomplete="off"
         >
         <button class="btn btn-secondary quick-scan" type="button" data-scan aria-label="Scan a receipt"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> <span>Scan receipt</span></button>
         <span class="quick-entry-hint">Press <kbd class="kbd">N</kbd> to open full form</span>
         <div class="quick-entry-confirm" id="quick-entry-confirm" role="status"></div>
       </div>
+      <div class="quick-answer hidden" id="quick-answer" role="status"></div>
     </div>
 
     <!-- ============================================================
@@ -1518,6 +1519,7 @@
 <script src="icons.js"></script>
 <script src="gamify.js"></script>
 <script src="charts.js"></script>
+<script src="ask.js"></script>
 <script src="statement.js"></script>
 <script src="finance-import.js"></script>
 <script src="art.js"></script>
