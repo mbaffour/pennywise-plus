@@ -73,7 +73,7 @@ const Ask = (() => {
     }
     const type = q.kind === 'income' ? 'income' : 'expense', rows = data.all.filter((t) => t.type === type && t.date <= today), on = about(q.kind === 'saved' ? '' : q.topic, { ...data, all: rows }), of = on.of || ((t) => t.amount);
     const always = ['last', 'biggest'].includes(q.kind) && !q.from, from = q.from || (always ? '0000' : q.kind === 'average' ? null : `${today.slice(0, 7)}-01`), to = q.to || today, say = q.say || (always ? '' : 'this month'), on2 = on.name ? ` on ${on.name}` : '';
-    const mine = rows.filter(on.test).sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt))), within = mine.filter((t) => t.date >= from && t.date <= to), sum = (l) => l.reduce((s, t) => s + of(t), 0), last = mine[mine.length - 1];
+    const mine = rows.filter(on.test).sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt))), within = mine.filter((t) => t.date >= from && t.date <= to), sum = (l) => Math.max(0, l.reduce((s, t) => s + of(t), 0)), buys = within.filter((t) => t.amount > 0), last = mine.filter((t) => t.amount > 0).pop();
     const show = { search: on.search || '', categoryId: on.category || '', type, dateStart: q.from || (always || q.kind === 'average' ? '' : from), dateEnd: q.to || '' }, one = (t) => `${money(of(t))}${t.vendor && t.vendor !== on.name ? ` at ${t.vendor}` : ''}, ${day(t.date)}`;
     if (on.none) return { title: `Nothing here about “${q.topic}”`, note: 'Not in your entries, notes, tags or receipts.' };
     if (q.kind === 'left') {
@@ -82,21 +82,21 @@ const Ask = (() => {
       const left = b.amount - sum(within); return { title: left >= 0 ? `${money(left)} left for ${on.name}` : `${money(-left)} over on ${on.name}`, note: `${money(sum(within))} of ${money(b.amount)} spent this month.`, show };
     }
     if (q.kind === 'saved') {
-      const into = data.all.filter((t) => t.type === 'income' && t.date >= from && t.date <= to).reduce((s, t) => s + t.amount, 0), out = sum(within), net = into - out;
+      const into = data.all.filter((t) => t.type === 'income' && t.date >= from && t.date <= to).reduce((s, t) => s + t.amount, 0), out = within.reduce((s, t) => s + t.amount, 0), net = into - out;
       if (!into) return { title: `No income added ${say}`.trim(), note: out ? `${money(out)} went out, so what was kept is not known.` : 'Nothing logged yet.' };
       return { title: net >= 0 ? `${money(net)} kept ${say}` : `${money(-net)} more out than in ${say}`, note: `${money(into)} in, ${money(out)} out.` };
     }
-    if (q.kind === 'last') { const t = within[within.length - 1]; return t ? { title: `${cap(data.ago(t.date))}: ${money(of(t))}${t.vendor ? ` at ${t.vendor}` : on2}`, note: `${day(t.date)}. ${n(mine.length, 'time')} in all.`, show: { ...show, dateStart: '', dateEnd: '' } } : { title: `Nothing${on2} ${say}`.trim(), note: last ? `The last was ${one(last)}.` : 'Nothing logged yet.' }; }
+    if (q.kind === 'last') { const t = buys[buys.length - 1]; return t ? { title: `${cap(data.ago(t.date))}: ${money(of(t))}${t.vendor ? ` at ${t.vendor}` : on2}`, note: `${day(t.date)}. ${n(mine.filter((x) => x.amount > 0).length, 'time')} in all.`, show: { ...show, dateStart: '', dateEnd: '' } } : { title: `Nothing${on2} ${say}`.trim(), note: last ? `The last was ${one(last)}.` : 'Nothing logged yet.' }; }
     if (q.kind === 'average') {
       // Whole months only, and only from the first entry on: a month not tracked is not a month of nothing.
       const first = rows.reduce((a, t) => (t.date < a ? t.date : a), today).slice(0, 7), months = []; for (let i = 1; i <= 6; i++) { const ym = key(new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 - i, 1, 12)).slice(0, 7); if (ym >= first) months.push(ym); }
       if (!months.length) return { title: `${money(sum(mine.filter((t) => t.date.startsWith(today.slice(0, 7)))))}${on2} so far this month`, note: 'An average needs one whole month.', show };
       const total = sum(mine.filter((t) => months.includes(t.date.slice(0, 7)))); return { title: `${money(total / months.length)} a month${on2}`, note: `Over the last ${n(months.length, 'whole month')}.`, show };
     }
-    if (!within.length) return { title: `${type === 'income' ? 'No income' : 'Nothing spent'}${on2} ${say}`.trim(), note: last ? `The last was ${one(last)}.` : 'Nothing logged yet.' };
-    const top = within.reduce((a, t) => (of(t) > of(a) ? t : a));
+    if (!buys.length) return { title: `${type === 'income' ? 'No income' : 'Nothing spent'}${on2} ${say}`.trim(), note: last ? `The last was ${one(last)}.` : 'Nothing logged yet.' };
+    const top = buys.reduce((a, t) => (of(t) > of(a) ? t : a));
     if (q.kind === 'biggest') return { title: `${money(of(top))}${top.vendor ? ` at ${top.vendor}` : ''}`, note: `${day(top.date)}. The biggest${on2} ${say || 'so far'}.`.replace(/\s+/g, ' '), show };
-    if (q.kind === 'times') return { title: `${n(within.length, 'time')}${on2} ${say}`, note: `${money(sum(within))} in all, ${money(sum(within) / within.length)} each.`, show };
+    if (q.kind === 'times') return { title: `${n(buys.length, 'time')}${on2} ${say}`, note: `${money(sum(within))} in all, ${money(sum(within) / buys.length)} each.`, show };
     return { title: `${money(sum(within))}${type === 'income' ? ' came in' : on2} ${say}`, note: within.length === 1 ? `One entry${top.vendor && top.vendor !== on.name ? `: ${top.vendor}` : ''}, ${day(top.date)}.` : `${n(within.length, 'entry')}. The biggest was ${one(top)}.`, show };
   }
   return { read, answer };

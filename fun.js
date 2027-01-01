@@ -14,12 +14,12 @@ const Facts = {
   // The place visited most. Once is not a habit.
   regular(list) {
     const by = new Map();
-    for (const t of this.spent(list)) { const v = (t.vendor || '').trim(); if (!v) continue; const k = v.toLowerCase(), e = by.get(k) || { name: v, times: 0, total: 0 }; e.times++; e.total += t.amount; by.set(k, e); }
+    for (const t of this.spent(list)) { if (t.amount < 0) continue; const v = (t.vendor || '').trim(); if (!v) continue; const k = v.toLowerCase(), e = by.get(k) || { name: v, times: 0, total: 0 }; e.times++; e.total += t.amount; by.set(k, e); }
     const top = [...by.values()].sort((a, b) => b.times - a.times || b.total - a.total)[0];
     return top && top.times > 1 ? top : null;
   },
 
-  biggest(list) { return this.spent(list).reduce((m, t) => !m || t.amount > m.amount ? t : m, null); },
+  biggest(list) { return this.spent(list).reduce((m, t) => t.amount > (m?.amount ?? 0) ? t : m, null); },
 
   // The weekday that costs the most on average. It needs three weeks, and must stand out by a quarter.
   weekday(list, from, to) {
@@ -35,7 +35,7 @@ const Facts = {
   // Days with nothing spent, counting only days that have happened since records began.
   quiet(list, from, to) {
     if (to < from) return 0;
-    const spent = new Set(this.spent(list).map(t => t.date)); let n = 0;
+    const spent = new Set(this.spent(list).filter(t => t.amount > 0).map(t => t.date)); let n = 0;
     for (let d = from; d <= to; d = this.add(d, 1)) if (!spent.has(d)) n++;
     return n;
   },
@@ -121,7 +121,7 @@ const Fun = {
   async saved(t) {
     this.flip();
     const c = State.getCat(t.categoryId), today = Utils.today(), n = (await Transactions.getByDateRange(today, today)).length;
-    const head = `${c.icon} ${Utils.fmt(t.amount)} ${t.type === 'income' ? 'in' : `on ${c.name}`}.`;
+    const head = `${c.icon} ${Utils.fmt(t.amount)} ${t.type === 'income' ? 'in' : t.refund ? `back for ${c.name}` : `on ${c.name}`}.`;
     if (t.date !== today) return `${head} Saved for ${Utils.fmtDate(t.date, 'short')}.`;
     return `${head} ${n === 1 ? 'First one today.' : `That makes ${n} today.`}`;
   },
