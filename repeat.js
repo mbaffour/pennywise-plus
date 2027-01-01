@@ -10,7 +10,7 @@ const Repeat = (() => {
   const daysApart = (a, b) => Math.abs(Math.round((new Date(`${a}T12:00`) - new Date(`${b}T12:00`)) / 864e5));
   const monthEnd = (y, m) => new Date(y, m, 0).getDate();
   const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const keyOf = (t) => t.seriesId || `alone:${t.id}`;
+  const keyOf = (t) => t.seriesId || `alone:${t.id}`;
 
   // The day after `last` it comes round again. A bill on the 31st is on the 28th in February, and back on the 31st in March.
   function nextAfter(last, every, day) {

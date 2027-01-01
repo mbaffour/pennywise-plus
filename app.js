@@ -134,9 +134,10 @@ const DB = {
     });
   },
 
+  // Every change says when it was made, so that two devices can tell which came last.
   async put(store, record) {
     return new Promise((res, rej) => {
-      const r = this._tx(store, 'readwrite').put(record);
+      const r = this._tx(store, 'readwrite').put({ ...record, updatedAt: new Date().toISOString() });
       r.onsuccess = () => res(r.result);
       r.onerror   = () => rej(r.error);
     });
@@ -168,6 +169,16 @@ const DB = {
     });
   },
 
+  // Writes and deletes in several stores at once: all of it, or none of it. `clear` empties the store first.
+  async apply(ops) {
+    return new Promise((res, rej) => {
+      const names = Object.keys(ops), tx = this.db.transaction(names, 'readwrite');
+      for (const name of names) { const s = tx.objectStore(name), { clear, drops = [], puts = [] } = ops[name]; if (clear) s.clear(); drops.forEach(id => s.delete(id)); puts.forEach(r => s.put(r)); }
+      tx.oncomplete = () => res();
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error('Could not save'));
+    });
+  },
+
   // Adds to several stores at once: all of it is saved, or none of it. Returns the new keys.
   async addAll(groups) {
     return new Promise((res, rej) => {
@@ -194,6 +205,8 @@ const DB = {
       await this.clear(store);
       if (data[store] && data[store].length) await this.bulkPut(store, data[store]);
     }
+    // What an older copy lacks was not deleted, so the files passed between devices start afresh.
+    await Devices.forget();
   },
 };
 
@@ -426,7 +439,7 @@ const Transactions = {
   async duplicate(id) {
     const tx = await DB.get('transactions', id);
     if (!tx) return;
-    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, seriesId: _s, bankText: _b, ...rest } = tx;
+    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, seriesId: _s, bankText: _b, uid: _u, ...rest } = tx;
     const today = Utils.today();
     return await DB.put('transactions', { ...rest, recurring: false, recurringInterval: null, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
   },
@@ -456,6 +469,7 @@ const Transactions = {
       ...(data.seriesId ? { seriesId: data.seriesId } : {}),      // entries of one repeating bill share it
       ...(data.bankText ? { bankText: data.bankText } : {}),      // the bank's words for it, so the same row is known next time
       ...(data.financeId ? { financeId: data.financeId } : {}),   // where it came from, so it is never brought in twice
+      ...(data.uid ? { uid: data.uid } : {}),                     // its name on every device (carry.js)
     };
   },
 
@@ -594,8 +608,8 @@ const Transactions = {
     }
     const { add, state } = Repeat.due(await this.getAll(), today, repeats);
     for (const { from, date, id: seriesId } of add) {
-      const { id, createdAt, financeId, receiptData, receiptId, items, ...rest } = from;
-      await DB.put('transactions', { ...rest, seriesId, date, yearMonth: Utils.yearMonth(date), createdAt: new Date().toISOString() });
+      const { id, createdAt, financeId, receiptData, receiptId, items, uid, ...rest } = from;
+      await DB.put('transactions', { ...rest, seriesId, uid: Carry.repeatUid(seriesId, date), date, yearMonth: Utils.yearMonth(date), createdAt: new Date().toISOString() });
     }
     const now = { ...repeats, ...state };
     if (JSON.stringify(now) !== JSON.stringify(State.getSetting('repeats', {}))) await State.setSetting('repeats', now);
@@ -1363,6 +1377,107 @@ const FromFinance = {
     await Rank.check({ quiet: true });     // history already made, so no fanfare
     if (Router.current === 'dashboard') await Views.Dashboard.render(); else Router.navigate('dashboard');
     this.offer();
+  },
+};
+
+// Keeps devices the same with a file the person sends to themselves. The rules are in carry.js.
+const Devices = {
+  WRONG: {
+    own: 'This file was made on this device. Pick the one from your other device.',
+    newer: 'This file is from a newer PennyWise+. Reload this page to update, then try again.',
+    broken: 'This is not a PennyWise+ file, or it is damaged. Nothing was changed.',
+  },
+  _ready: null,
+
+  // What was sent and taken in lives in a database of its own, so a backup never holds it.
+  _open() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('PennyWiseCarry', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('state');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  },
+  async _state(write) {
+    const db = await this._open();
+    try {
+      return await new Promise((res, rej) => {
+        const tx = db.transaction('state', write === undefined ? 'readonly' : 'readwrite'), s = tx.objectStore('state');
+        const r = write === undefined ? s.get('me') : write === null ? s.delete('me') : s.put(write, 'me');
+        tx.oncomplete = () => res(r.result); tx.onerror = tx.onabort = () => rej(tx.error);
+      });
+    } finally { db.close(); }
+  },
+  async forget() { try { await this._state(null); } catch { /* nothing was kept */ } },
+
+  name: () => Carry.deviceName(navigator.userAgent),
+  starts: () => Carry.startsWith(CONFIG.DEFAULT_CATEGORIES, CONFIG.DEFAULT_RULES),
+
+  // Everything here, each record with the name it keeps on every device.
+  async _all() {
+    const data = await DB.exportAll(), fresh = Carry.name(data), ops = Object.fromEntries(Object.entries(fresh).filter(([, rows]) => rows.length).map(([s, puts]) => [s, { puts }]));
+    if (Object.keys(ops).length) { await DB.apply(ops); await Categories.refresh(); }
+    return data;
+  },
+
+  when(at) { const d = new Date(at), day = Utils._toIso(d); return day === Utils.today() ? `today at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : `on ${Utils.fmtDate(day, 'short')}`; },
+  async tell() {
+    const s = await this._state().catch(() => null), el = document.getElementById('devices-last');
+    el.textContent = [s?.sentAt && `Last sent ${this.when(s.sentAt)}.`, s?.tookAt && `Last brought in ${this.when(s.tookAt)}${s.tookFrom ? `, from ${s.tookFrom}` : ''}.`].filter(Boolean).join(' ');
+    el.classList.toggle('hidden', !el.textContent);
+  },
+
+  // The file is made while this opens, so a tap can hand it over at once, which phones insist on.
+  async open() {
+    const go = document.getElementById('btn-carry-send'), save = document.getElementById('btn-carry-save'), words = document.getElementById('carry-how');
+    this._ready = null; go.disabled = true; go.textContent = 'Getting it ready…'; save.classList.add('hidden');
+    UI.openModal('carry');
+    try {
+      const p = Carry.pack(await this._all(), await this._state(), this.name(), Date.now(), this.starts());
+      // A plain text file: browsers refuse to hand a .json over to other apps.
+      const file = new File([p.text], `pennywise-${Utils.today()}.txt`, { type: 'text/plain' });
+      let share = false; try { share = !!navigator.canShare?.({ files: [file] }); } catch { /* then it is saved */ }
+      this._ready = { file, share, sent: () => this._state(p.sent()).then(() => this.tell()) };
+      words.textContent = share ? 'Send the file to yourself, with AirDrop, Quick Share, a message or your cloud drive.' : 'Save the file, then get it to your other device: a cable, a message to yourself or your cloud drive.';
+      go.innerHTML = share ? `${Icon('arrow-right')} Send the file` : `${Icon('download')} Save the file`; go.disabled = false; save.classList.toggle('hidden', !share);
+    } catch (e) { console.error('Carry', e); UI.closeModal('carry'); UI.toast('The file could not be made. Nothing was changed.', 'error', 6000); }
+  },
+  async save() {
+    const r = this._ready; if (!r) return;
+    Utils.download(r.file, r.file.name, 'text/plain'); await r.sent(); UI.closeModal('carry');
+    UI.toast('Saved with your downloads. Bring it in on your other device.', 'success', 5000);
+  },
+  async send() {
+    const r = this._ready; if (!r) return;
+    if (!r.share) return this.save();
+    try { await navigator.share({ files: [r.file] }); } catch (e) { if (e.name !== 'AbortError') await this.save(); return; }
+    await r.sent(); UI.closeModal('carry');
+    UI.toast('On its way. Bring it in on your other device.', 'success', 5000);
+  },
+
+  pick(input) { const f = input.files[0]; input.value = ''; if (f) return this.take(f); },
+  async take(file) {
+    if (this._busy) return; this._busy = true;
+    try {
+      const text = await file.text(), was = await this._state(), data = await this._all();
+      let t;
+      try { t = Carry.take(text, data, was, this.name(), Date.now(), this.starts()); }
+      catch (e) { if (e.problem === 'backup') return App.importJSON(file); UI.toast(this.WRONG[e.problem] || 'That did not work, and nothing was changed.', 'warning', 7000); if (!e.problem) console.error('Carry', e); return; }
+      await DB.apply(t.ops);
+      await this._state(t.state);
+      await FromFinance._reload(); await App._rollOver(); this.tell();
+      const records = async () => { const { settings, exportedAt, ...rest } = await DB.exportAll(); return JSON.stringify(rest); }, after = await records();
+      const said = [t.added && `${t.added} new ${t.added === 1 ? 'entry' : 'entries'}`, t.removed && `${t.removed} taken out`].filter(Boolean).join(', ');
+      UI.toast(`${t.from ? `Joined with ${t.from}` : 'Joined'}. ${said || (t.changed ? 'Changes brought in' : 'Everything was up to date')}.`, 'success', 12000, t.changed ? async () => {
+        // Going back to before would take along whatever was written since.
+        if (await records() !== after) { UI.toast('You have changed something since, so it was not taken back.', 'warning', 6000); return; }
+        await DB.apply(Object.fromEntries(Carry.STORES.map(s => [s, { clear: true, puts: data[s] }])));
+        if (was) await this._state(was); else await this.forget();
+        await FromFinance._reload(); this.tell(); UI.toast('Taken back', 'info');
+      } : null);
+    } catch (e) {
+      console.error('Carry', e);
+      UI.toast(`It could not be saved, so nothing was changed. ${e?.name === 'QuotaExceededError' ? 'This device is out of space.' : ''}`, 'error', 7000);
+    } finally { this._busy = false; }
   },
 };
 
@@ -2901,6 +3016,9 @@ const Views = {
       document.getElementById('export-csv').onclick   = () => App.exportCSV();
       document.getElementById('from-finance').onclick = () => FromFinance.start();
       FromFinance.offer();
+      Devices.tell();
+      document.getElementById('devices-send').onclick = () => Devices.open();
+      document.getElementById('devices-take').onclick = () => document.getElementById('devices-file').click();
       document.getElementById('restore-json').onclick = () => document.getElementById('restore-file-input').click();
       document.getElementById('restore-file-input').onchange = e => e.target.files[0] && App.importJSON(e.target.files[0]);
       document.getElementById('btn-clear-all').onclick = async () => {
@@ -2908,6 +3026,7 @@ const Views = {
         if (!ok) return;
         const stores = ['transactions','categories','budgets','goals','rules','settings'];
         for (const s of stores) await DB.clear(s);
+        await Devices.forget();
         await Categories.init(); await Rules.init(); await State.load();
         UI.toast('All data cleared','info'); App.navigate('dashboard');
       };
@@ -3361,6 +3480,8 @@ const App = {
       const data = JSON.parse(text);
       // Its backups look alike, but restoring one as ours would wipe everything for records we cannot read.
       if (FinanceImport.isFinance(data)) return FromFinance.bring(data);
+      // A file from another device is joined with what is here. One made on this device is a backup like any other.
+      if (data.carry && data.carry.device !== (await Devices._state().catch(() => null))?.device) return Devices.take(file);
       if (!data.transactions && !data.categories) throw new Error('Invalid backup file');
       const ok = await UI.confirm(`Restore from backup? This will replace all current data. (${data.transactions?.length||0} transactions, exported ${data.exportedAt?.split('T')[0]||'unknown date'})`, 'Restore Backup');
       if (!ok) return;
@@ -3424,6 +3545,11 @@ const App = {
       const cur = document.documentElement.getAttribute('data-theme') || 'dark';
       this.setTheme(cycle[cur] || 'dark');
     };
+
+    // Your other devices
+    document.getElementById('devices-file').onchange = e => Devices.pick(e.target);
+    document.getElementById('btn-carry-send').onclick = () => Devices.send();
+    document.getElementById('btn-carry-save').onclick = () => Devices.save();
 
     // Quick backup
     document.getElementById('btn-quick-backup').onclick = () => this.exportJSON();

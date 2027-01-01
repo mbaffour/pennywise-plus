@@ -183,3 +183,9 @@
 .ch-list { margin: 0; padding-left: 24px; display: grid; gap: 5px; max-height: 34vh; overflow: auto; }
 .ch-list.squares { list-style: none; padding: 0; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
 @media (max-width: 380px) { .ch-card { padding-inline: 12px; } .ch-bingo { gap: 4px; } .ch-bingo button { padding-inline: 1px; } }
+
+/* Your other devices */
+.devices-note { margin: 0 0 12px; font-size: var(--text-sm); line-height: 1.5; color: var(--text-secondary); }
+.devices-options { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-6); }
+.devices-options .export-option-btn { margin: 0; }
+.carry-steps { list-style: decimal; margin: 0 0 14px; padding-left: 1.3em; display: grid; gap: 8px; line-height: 1.5; }
