@@ -270,6 +270,11 @@
           </section>
         </div>
 
+        <section class="card hidden" id="home-coming-card" aria-labelledby="home-coming-title" style="margin-bottom:var(--sp-5, 20px)">
+          <div class="card-header"><h2 class="card-title" id="home-coming-title">Coming up</h2><span class="muted" id="home-coming-sum"></span></div>
+          <div class="recent" id="home-coming"></div>
+        </section>
+
         <!-- Main Dashboard Grid -->
         <div class="dashboard-grid">
           <div class="dashboard-main">
@@ -1201,8 +1206,23 @@
         </div>
       </div>
 
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="tx-recurring"> <span class="form-label" style="margin:0">Repeats</span>
+          </label>
+          <div id="tx-recurring-opts" class="hidden" style="margin-top:8px">
+            <select class="form-select" id="tx-recurring-interval">
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Every 2 weeks</option>
+              <option value="monthly" selected>Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+            <p class="muted" id="tx-recurring-next" style="margin-top:6px;font-size:var(--text-sm)"></p>
+          </div>
+        </div>
+
       <details class="more-details" id="tx-more">
-      <summary>More details <small>payment, tags, notes, repeat</small></summary>
+      <summary>More details <small>payment, tags, notes</small></summary>
       <div class="form-group">
           <label class="form-label" for="tx-subcategory">Subcategory (optional)</label>
           <input type="text" class="form-input" id="tx-subcategory" placeholder="e.g. Groceries">
@@ -1252,19 +1272,6 @@
       </div>
 
       <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
-        <div class="form-group" style="flex:1">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="tx-recurring"> <span class="form-label" style="margin:0">Recurring</span>
-          </label>
-          <div id="tx-recurring-opts" class="hidden" style="margin-top:8px">
-            <select class="form-select" id="tx-recurring-interval">
-              <option value="weekly">Weekly</option>
-              <option value="biweekly">Biweekly</option>
-              <option value="monthly" selected>Monthly</option>
-              <option value="yearly">Yearly</option>
-            </select>
-          </div>
-        </div>
         <div class="form-group" style="flex:1">
           <label class="form-label" for="tx-receipt">Receipt photo (optional)</label>
           <input type="file" id="tx-receipt" accept="image/*">
@@ -1521,6 +1528,7 @@
 <script src="art.js"></script>
 <script src="receipt.js"></script>
 <script src="sorter.js"></script>
+<script src="repeat.js"></script>
 <script src="fun.js"></script>
 <script src="app.js"></script>
 </body>
