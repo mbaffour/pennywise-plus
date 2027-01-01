@@ -152,7 +152,7 @@ const Viz = (() => {
     if (axes) for (const v of ticks(top, low)) { const g = h('span', `vz-grid${v === 0 ? ' zero' : ''}`, null, h('em', '', tick(v))); g.style.bottom = `${((v + low) / whole) * 100}%`; plot.append(g); }
     const pts = values.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
     const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-    if (guide) svg.append(s('line', { class: 'vz-guide', x1: 0, x2: W, y1: Y(guide.at(0)), y2: Y(guide.at(span - 1)) }));
+    if (guide) svg.append(s('polyline', { class: 'vz-guide', fill: 'none', points: Array.from({ length: span }, (_, i) => `${X(i)},${Y(guide.at(i))}`).join(' ') }));
     svg.append(s('polygon', { class: `vz-area ${tone}`, points: `${X(0)},${Y(0)} ${pts} ${X(n - 1)},${Y(0)}` }), s('polyline', { class: `vz-stroke ${tone}`, points: pts, pathLength: 1 }));
     const hair = h('i', 'vz-hair'), dot = h('i', `vz-dot ${tone}`), move = (i) => { dot.style.left = hair.style.left = `${(X(i) / W) * 100}%`; dot.style.top = `${(Y(values[i]) / H) * 100}%`; };
     plot.append(svg, hair, dot); move(n - 1); host.append(h('div', `vz-frame${axes ? '' : ' bare'}`, null, plot, ...(labels.length ? [axis(labels, false)] : [])));

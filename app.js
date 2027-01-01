@@ -615,8 +615,10 @@ const Budgets = {
   mood(ov, m, y) {
     const now = new Date(), isCurrent = m === now.getMonth() + 1 && y === now.getFullYear(), left = ov.budgeted - ov.spent;
     const warnAt = State.getSetting('budgetWarnAt', CONFIG.DEFAULT_WARN_PCT);
-    const gone = isCurrent ? (now.getDate() - 1 + now.getHours() / 24) / Utils.daysInMonth(m, y) * 100 : 100, onPace = ov.pct <= gone + 2;
-    return { mood: left < 0 ? 'over' : isCurrent && (!onPace || (ov.pct >= warnAt && ov.pct > gone)) ? 'close' : 'good', onPace, isCurrent, jar: left / ov.budgeted };
+    // Bills come whole on their day, so only the rest of the plan is spread over the month. Today counts as gone.
+    const gone = isCurrent ? now.getDate() / Utils.daysInMonth(m, y) * 100 : 100, { paid = 0, due = 0 } = ov, loose = ov.budgeted - paid - due;
+    const onPace = left >= 0 && (!isCurrent || (loose > 0 ? (ov.spent - paid) / loose * 100 <= gone + 1 : ov.spent - paid <= 0 && left >= due));
+    return { mood: left < 0 ? 'over' : isCurrent && (!onPace || (ov.pct >= warnAt && ov.pct > gone && !paid)) ? 'close' : 'good', onPace, isCurrent, jar: left / ov.budgeted };
   },
 
   async getForMonth(month, year) {
@@ -639,7 +641,11 @@ const Budgets = {
     await this.set(null, amount, month, year);
   },
 
-  async delete(id) { await DB.delete('budgets', id); },
+  async remove(categoryId, month, year) {
+    const was = (await this.getForMonth(month, year)).find(b => b.categoryId === categoryId);
+    if (was) await DB.delete('budgets', was.id);
+    return was;
+  },
 
   async getProgress(month, year) {
     const budgets = await this.getForMonth(month, year);
@@ -661,10 +667,30 @@ const Budgets = {
   async getOverallProgress(month, year) {
     const budgets = await this.getForMonth(month, year);
     const overall = budgets.find(b => b.categoryId === null);
-    const { totalExpense } = await Transactions.getSummary(month, year);
+    const { totalExpense, expenses } = await Transactions.getSummary(month, year);
     if (!overall) return { budgeted: 0, spent: totalExpense, remaining: 0, pct: 0, set: false };
     const pct = overall.amount > 0 ? (totalExpense / overall.amount) * 100 : 0;
-    return { budgeted: overall.amount, spent: totalExpense, remaining: Math.max(0, overall.amount - totalExpense), pct, set: true, id: overall.id };
+    return { budgeted: overall.amount, spent: totalExpense, remaining: Math.max(0, overall.amount - totalExpense), pct, set: true, id: overall.id, ...await this.bills(month, year, expenses) };
+  },
+
+  // Repeating bills of this month: what they came to so far, what is still to come, and on which days.
+  async bills(month, year, expenses) {
+    const today = Utils.today(), ym = `${year}-${String(month).padStart(2,'0')}`, onDay = {};
+    const put = (date, amount) => { const d = Number(date.slice(8)); onDay[d] = (onDay[d] || 0) + amount; };
+    const was = expenses.filter(t => t.recurring); was.forEach(t => put(t.date, t.amount));
+    const next = Utils.yearMonth(today) !== ym ? [] : Repeat.upcoming(await Transactions.getAll(), today, Utils.daysInMonth(month, year) - Number(today.slice(8)), State.getSetting('repeats', {})).filter(x => !x.written && x.entry.type === 'expense');
+    next.forEach(x => put(x.date, x.entry.amount));
+    return { paid: was.reduce((s, t) => s + t.amount, 0), due: next.reduce((s, x) => s + x.entry.amount, 0), onDay };
+  },
+
+  // A new month starts with the budgets of the last one, once. Cleared on purpose, they stay cleared.
+  async carry() {
+    const ym = Utils.yearMonth(Utils.today());
+    if (State.getSetting('budgetsCarried') === ym) return 0;
+    const all = await DB.getAll('budgets'), from = all.map(b => b.yearMonth).filter(k => k < ym).sort().pop(), rows = all.some(b => b.yearMonth === ym) || !from ? [] : all.filter(b => b.yearMonth === from);
+    for (const { categoryId, amount } of rows) await DB.put('budgets', { categoryId, amount, yearMonth: ym });
+    await State.setSetting('budgetsCarried', ym);
+    return rows.length;
   },
 
   async copyFromPrevious(targetMonth, targetYear) {
@@ -1981,7 +2007,7 @@ const Views = {
     },
 
     // Running total of spending against an even pace to the budget.
-    async _renderPace(m, y, budget) {
+    async _renderPace(m, y, budget, { paid = 0, due = 0, onDay = {} } = {}) {
       const el = document.getElementById('hero-pace');
       const now = new Date(), dim = Utils.daysInMonth(m, y);
       const isCurrent = m === now.getMonth() + 1 && y === now.getFullYear();
@@ -1991,13 +2017,16 @@ const Views = {
       for (let d = 1; d <= last; d++) { total += daily[d] || 0; run.push(total); }
       el.classList.toggle('hidden', !(total > 0));
       if (!(total > 0)) return;
+      // Bills step up on their own day; what is left of the plan runs evenly through the month.
+      const bills = paid + due > 0, loose = Math.max(0, budget - paid - due), upTo = []; let known = 0;
+      for (let d = 1; d <= dim; d++) { known += onDay[d] || 0; upTo.push(known); }
       const day = d => new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       Viz.line('hero-pace', {
         key: `pace-${y}-${m}`, name: 'Spent so far', labels: [], titles: run.map((_, i) => day(i + 1)), values: run, span: dim, fmt: Utils.money, axes: false, height: window.innerWidth < 720 ? 84 : 104,
-        guide: budget ? { name: 'Even pace', at: i => budget * (i + 1) / dim } : null,
+        guide: budget ? { name: bills ? 'Bills and an even pace' : 'Even pace', at: i => upTo[i] + loose * (i + 1) / dim } : null,
         rows: i => [[Utils.fmt(daily[i + 1] || 0), 'that day', '']],
       });
-      el.insertAdjacentHTML('beforeend', `<div class="pace-legend"><span><i class="pace-key"></i>${budget ? 'Spent' : `Running total spent${isCurrent ? ' this month' : ''}`}</span>${budget ? '<span><i class="pace-key even"></i>Even pace to your budget</span>' : ''}</div>`);
+      el.insertAdjacentHTML('beforeend', `<div class="pace-legend"><span><i class="pace-key"></i>${budget ? 'Spent' : `Running total spent${isCurrent ? ' this month' : ''}`}</span>${budget ? `<span><i class="pace-key even"></i>${bills ? 'Bills, and an even pace' : 'Even pace to your budget'}</span>` : ''}</div>`);
     },
 
     async _renderHero(period, m, y, summary) {
@@ -2023,7 +2052,7 @@ const Views = {
       }
 
       const ov = await Budgets.getOverallProgress(m, y);
-      await this._renderPace(m, y, ov.set ? ov.budgeted : 0);
+      await this._renderPace(m, y, ov.set ? ov.budgeted : 0, ov);
       if (ov.set && ov.budgeted > 0) {
         const left = ov.budgeted - ov.spent;
         $('hero-label').textContent = left >= 0 ? 'Left to spend' : 'Over budget';
@@ -2033,9 +2062,9 @@ const Views = {
         const { mood, onPace, jar } = Budgets.mood(ov, m, y);
         this._mood(mood, jar);
         if (isCurrent && left > 0) {
-          const perDay = left / Math.max(1, daysLeft);
+          const free = left - ov.due, perDay = Math.max(0, free) / Math.max(1, daysLeft);
           const pace = onPace ? `${Icon('circle-check')} On pace` : `${Icon('triangle-alert')} Ahead of pace`;
-          foot.innerHTML = `<span><b>${Utils.fmt(perDay)}</b> a day for ${daysLeft} day${daysLeft===1?'':'s'}</span><span class="hero-pill">${pace}</span>`;
+          foot.innerHTML = `<div>${free < 0 ? `<b>${Utils.fmt(ov.due)}</b> of bills still to come, ${Utils.fmt(-free)} more than is left` : `<b>${Utils.fmt(perDay)}</b> a day for ${daysLeft} day${daysLeft===1?'':'s'}${ov.due ? `, after ${Utils.fmt(ov.due)} of bills` : ''}`}</div><span class="hero-pill">${pace}</span>`;
         } else {
           foot.innerHTML = left >= 0 ? `<span class="hero-pill">${Icon('shield-check')} ${isCurrent ? 'Exactly on budget' : 'Finished under budget'}</span>` : `<span class="hero-pill">${Icon('triangle-alert')} Over plan</span>`;
         }
@@ -2435,6 +2464,7 @@ const Views = {
 
     _openBudgetModal(catId=null, amount=null) {
       this._overall = false;
+      document.getElementById('btn-budget-remove').classList.toggle('hidden', !amount);
       document.getElementById('budget-category-group').classList.remove('hidden');
       document.getElementById('modal-budget-title').textContent = 'Category budget';
       State.editingBudgetCatId = catId;
@@ -2454,8 +2484,16 @@ const Views = {
         return;
       }
       if (!catId || !amt || amt<=0) { UI.toast('Enter a valid amount','warning'); return; }
+      if (State.editingBudgetCatId && State.editingBudgetCatId !== catId) await Budgets.remove(State.editingBudgetCatId, State.budgetMonth, State.budgetYear);   // moved to another category
       await Budgets.set(catId, amt, State.budgetMonth, State.budgetYear);
       UI.closeModal('budget'); UI.toast('Budget saved','success');
+      await this.refresh();
+    },
+
+    async remove() {
+      const catId = this._overall ? null : State.editingBudgetCatId, m = State.budgetMonth, y = State.budgetYear, was = await Budgets.remove(catId, m, y);
+      UI.closeModal('budget');
+      if (was) UI.toast(`${catId ? State.getCat(catId).name : 'Overall'} budget removed`, 'info', 5000, async () => { await DB.put('budgets', was); await this.refresh(); });
       await this.refresh();
     },
 
@@ -2466,6 +2504,7 @@ const Views = {
       document.getElementById('modal-budget-title').textContent = 'Overall monthly budget';
       const input = document.getElementById('budget-amount');
       input.value = cur.set ? cur.budgeted : '';
+      document.getElementById('btn-budget-remove').classList.toggle('hidden', !cur.set);
       UI.openModal('budget');
       input.focus();
     },
@@ -3310,6 +3349,14 @@ const App = {
     }
   },
 
+  // Repeats that have come round, and last month's budgets, in one message.
+  async _rollOver() {
+    const added = await Transactions.applyRecurring(), kept = await Budgets.carry(), said = [];
+    if (added) said.push(`${added} repeating ${added === 1 ? 'entry' : 'entries'} added`);
+    if (kept) said.push(said.length ? 'your budgets carried over' : 'Your budgets carried over from last month');
+    if (said.length) UI.toast(said.join(', and '), 'info');
+  },
+
   // An app left open overnight must not still say yesterday, or December on the 1st of January.
   _watchDay() {
     let day = Utils.today();
@@ -3321,8 +3368,7 @@ const App = {
       // Someone looking at another month on purpose stays there.
       if (State.dashYear === oldY && State.dashMonth === oldM) { State.dashYear = y; State.dashMonth = m; }
       if (State.budgetYear === oldY && State.budgetMonth === oldM) { State.budgetYear = y; State.budgetMonth = m; }
-      const added = await Transactions.applyRecurring();
-      if (added > 0) UI.toast(`${added} recurring transaction${added !== 1 ? 's' : ''} added`, 'info');
+      await this._rollOver();
       if (Router.current === 'dashboard') await Views.Dashboard.refresh();
       else if (Router.current === 'budget') await Views.Budget.refresh();
       else if (Router.current === 'transactions') await Views.Transactions.refresh();
@@ -3424,6 +3470,7 @@ const App = {
     };
 
     // Budget save
+    document.getElementById('btn-budget-remove').onclick = () => Views.Budget.remove();
     document.getElementById('btn-budget-save').onclick = () => Views.Budget.save();
 
     // Transaction save/delete
@@ -3652,8 +3699,7 @@ const App = {
       if (savedAccent !== CONFIG.DEFAULT_ACCENT) this.setAccent(savedAccent);
 
       // Auto-create recurring transactions
-      const created = await Transactions.applyRecurring();
-      if (created > 0) UI.toast(`${created} recurring transaction${created!==1?'s':''} added`,'info');
+      await this._rollOver();
 
       this._bindGlobal();
       this._watchDay();
