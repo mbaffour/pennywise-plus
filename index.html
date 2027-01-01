@@ -59,6 +59,10 @@
           <span class="nav-label">Transactions</span>
           <span class="nav-badge hidden" id="nav-badge-tx">0</span>
         </div>
+        <div class="nav-item" data-view="challenges" role="button" tabindex="0" aria-label="Challenges">
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg></span>
+          <span class="nav-label">Challenges</span>
+        </div>
         <div class="nav-item" data-view="rewards" role="button" tabindex="0" aria-label="Rewards">
           <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-trophy"/></svg></span>
           <span class="nav-label">Rewards</span>
@@ -275,6 +279,8 @@
           <div class="card-header"><h2 class="card-title" id="home-coming-title">Coming up</h2><span class="muted" id="home-coming-sum"></span></div>
           <div class="recent" id="home-coming"></div>
         </section>
+
+        <section class="card hidden" id="home-challenges" aria-label="Challenges" style="margin-bottom:var(--sp-5, 20px)"></section>
 
         <!-- Main Dashboard Grid -->
         <div class="dashboard-grid">
@@ -959,6 +965,20 @@
     <!-- ============================================================
          VIEW: REWARDS
          ============================================================ -->
+    <section class="view" id="view-challenges" aria-label="Challenges">
+      <div class="view-body">
+        <div class="view-header banner" data-page="challenges">
+          <div class="banner-words">
+            <div class="view-title">Challenges</div>
+            <h2 class="banner-line" id="line-challenges">Pick something fun</h2>
+            <div class="view-subtitle">Small games with your money. Miss a day and nothing is lost</div>
+          </div>
+          <img class="banner-art" src="./art/page-cup.webp" alt="" width="320" height="320">
+        </div>
+        <div id="challenges-body"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-rewards" aria-label="Rewards">
       <div class="view-body">
         <div class="view-header">
@@ -1443,6 +1463,20 @@
 </div>
 
 <!-- Confirm Modal -->
+<div class="modal-backdrop" id="modal-challenge-backdrop" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-challenge-title">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-challenge-title">Challenge</span>
+      <button class="btn-icon modal-close" data-modal="challenge" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body ch-about" id="modal-challenge-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary modal-close" data-modal="challenge">Not now</button>
+      <button class="btn btn-primary" id="btn-challenge-start">Start</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="modal-confirm-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title">
     <div class="modal-header">
@@ -1480,6 +1514,7 @@
     <div class="shortcut-row"><span class="shortcut-desc">Transactions</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">T</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Budget</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">B</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Analytics</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">A</kbd></div></div>
+    <div class="shortcut-row"><span class="shortcut-desc">Challenges</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">C</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Rewards</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">W</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Quick backup</span><div class="shortcut-keys"><kbd class="kbd">ctrl</kbd> <kbd class="kbd">S</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Close modal / escape</span><div class="shortcut-keys"><kbd class="kbd">Esc</kbd></div></div>
@@ -1528,6 +1563,7 @@
 <script src="sorter.js"></script>
 <script src="repeat.js"></script>
 <script src="fun.js"></script>
+<script src="challenge.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

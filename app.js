@@ -1403,6 +1403,7 @@ const Rank = {
       defaultRulePatterns: CONFIG.DEFAULT_RULES.map(r => r.merchantPattern),
       checkins: Array.isArray(p.checkins) ? p.checkins : [],
       weeklyGoal: p.weeklyGoal || 3,
+      challenges: Challenge.earned(Challenges.data().runs, Challenges.data().moves),
       today: Utils.today(),
     };
   },
@@ -1463,6 +1464,7 @@ const Rank = {
     }
     if (Router.current === 'dashboard') this.renderPlayerCard(document.getElementById('player-card'));
     if (Router.current === 'rewards') Views.Rewards.render();
+    await Challenges.refresh();
     return d;
   },
 
@@ -1665,7 +1667,7 @@ const Rank = {
 
 // ═══ 16. ROUTER ══════════════════════════════════════════════════════
 const Router = {
-  _routes: ['dashboard','transactions','budget','analytics','goals','rules','import-export','reports','settings','rewards'],
+  _routes: ['dashboard','transactions','budget','analytics','goals','rules','import-export','reports','settings','rewards','challenges'],
   current: null,
 
   init() {
@@ -1704,7 +1706,7 @@ const Router = {
     document.getElementById('sidebar').classList.remove('drawer-open');
     document.getElementById('main-content').scrollTop = 0;
 
-    const titles = { dashboard:'Home', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Goals', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards' };
+    const titles = { dashboard:'Home', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Goals', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards', challenges:'Challenges' };
     document.getElementById('topbar-title').textContent = titles[view] || 'PennyWise+';
 
     const key = this._key(view);
@@ -1909,6 +1911,7 @@ const Views = {
 
       // What repeats, and what was written down ahead, in the next 30 days.
       const coming = isNow ? Repeat.upcoming(await Transactions.getAll(), today, 30, State.getSetting('repeats', {})) : [];
+      await Challenges.home();
       $('home-coming-card').classList.toggle('hidden', !coming.length);
       const bills = coming.filter(x => x.entry.type === 'expense').reduce((s, x) => s + x.entry.amount, 0);
       $('home-coming-sum').textContent = bills ? `${Utils.fmt(bills)} in 30 days` : '';
@@ -3173,6 +3176,31 @@ const Views = {
   },
 };
 
+// ── CHALLENGES ───────────────────────────────────────────────────────
+Views.Challenges = {
+  async render() {
+    const { runs } = Challenges.data(), f = await Challenges.facts(), xp = Rank.enabled();
+    const going = Challenge.open(runs).map(r => Challenge.state(r, f)).filter(Boolean), past = Challenge.finished(runs), free = Challenge.choices(runs, f, State.categories);
+    const groups = Challenge.GROUPS.filter(g => free.some(i => i.group === g)), group = groups.includes(Challenges.group) ? Challenges.group : '', full = going.length >= Challenge.MOST;
+    const shown = group ? free.filter(i => i.group === group) : Challenge.picked(runs, f, State.categories);
+    const ready = going.filter(s => s.ready).length, waiting = going.filter(s => !s.byEntries && !s.card && !s.today && !s.ready).length;
+    document.getElementById('line-challenges').textContent = ready ? `${ready === 1 ? 'One is' : `${ready} are`} finished. Collect ${ready === 1 ? 'it' : 'them'}` : waiting ? `${waiting} to tick today` : going.length ? 'All ticked for today' : past.length ? `${past.length} finished so far` : 'Pick something fun';
+    const body = document.getElementById('challenges-body'), at = document.activeElement?.closest?.('#challenges-body [data-ch]'), back = at && ['ch', 'id', 'square', 'group', 'key'].map(k => at.dataset[k] === undefined ? '' : `[data-${k}="${at.dataset[k]}"]`).join('');
+    body.innerHTML = `
+      <section class="card">${Challenges.moveRow()}</section>
+      ${going.length ? `<div class="ch-grid going">${going.map(s => Challenges.card(s, f)).join('')}</div>` : ''}
+      <section class="card">
+        <div class="card-header"><h2 class="card-title">${going.length ? 'Take on another' : 'Take one on'}</h2><button class="btn btn-secondary btn-sm" data-ch="surprise">${Icon('sparkles')} Surprise me</button></div>
+        ${full ? `<p class="muted ch-note">You have ${Challenge.MOST} going. Finish or drop one to start another.</p>` : ''}
+        <div class="ch-kinds" role="group" aria-label="Kind">${['', ...groups].map(g => `<button data-ch="group" data-group="${g}" aria-pressed="${g === group}">${g || 'Picked for today'}</button>`).join('')}</div>
+        <div class="ch-grid">${shown.map(i => { const n = past.filter(r => r.key === i.key).length; return `<button class="ch-idea" data-ch="about" data-key="${i.key}"><span class="stat-icon">${Icon(i.icon)}</span><span><b>${Utils.esc(i.title)}</b><small>${Challenges.text(i.text, i)}</small><small class="ch-meta">${Challenge.lengthOf(i)}${xp ? ` · ${Challenge.worth(i)} XP` : ''}${n ? ` · Finished ${n === 1 ? 'once' : `${n} times`}` : ''}</small></span></button>`; }).join('')}</div>
+      </section>
+      ${past.length ? `<section class="card"><div class="card-header"><h2 class="card-title">Finished</h2><span class="muted">${past.length}</span></div><div class="rw-quests">${past.slice(0, 30).map(r => { const i = Challenge.ideaOf(r.key); return `<div class="quest done"><span class="quest-icon">${Icon(i?.icon || 'flag')}</span><span class="quest-body"><b>${Utils.esc(i?.title || 'A challenge')}</b><small>${Utils.fmtDate(r.done)}</small></span><span></span></div>`; }).join('')}</div></section>` : ''}
+      ${xp ? `<p class="muted ch-note">Three finished challenges a week earn XP, and one money move a day. More are just for fun.</p>` : ''}`;
+    if (back) body.querySelector(back)?.focus({ preventScroll: true });
+  },
+};
+
 // ── REWARDS ─────────────────────────────────────────────────────────
 Views.Rewards = {
   async render() {
@@ -3651,7 +3679,7 @@ const App = {
       }
       if (gPressed) {
         gPressed=false; clearTimeout(gTimer);
-        const map={d:'dashboard',t:'transactions',b:'budget',a:'analytics',g:'goals',r:'reports',i:'import-export',s:'settings',w:'rewards'};
+        const map={d:'dashboard',t:'transactions',b:'budget',a:'analytics',g:'goals',r:'reports',i:'import-export',s:'settings',w:'rewards',c:'challenges'};
         const v=map[e.key.toLowerCase()];
         if(v) Router.navigate(v);
       }

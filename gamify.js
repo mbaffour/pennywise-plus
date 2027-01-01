@@ -17,6 +17,7 @@
 // The only things stored (settings key `gamify`) are preferences, which
 // celebrations have already been shown, the chosen title, and "nothing to
 // log today" check-ins — a no-spend day is a real day of bookkeeping too.
+// Challenges keep their ticks under `challenges` (see challenge.js).
 //
 // Pure functions take a plain snapshot, so tools/test-gamify.mjs can run them
 // in Node without a browser.
@@ -159,6 +160,7 @@ const Gamify = (() => {
     { id: 'sorted',   icon: 'tag',            name: 'Sorted',        unit: 'tagged entries',   th: [25, 100, 500, 2000], desc: 'Entries tagged as a need or a want' },
     { id: 'rules',    icon: 'wand-sparkles',  name: 'Automator',     unit: 'rules',            th: [1, 5, 15, 30],       desc: 'Auto-categorize rules you wrote' },
     { id: 'quests',   icon: 'scroll-text',    name: 'Questing',      unit: 'quests',           th: [5, 25, 75, 200],     desc: 'Weekly quests completed' },
+    { id: 'challenges', icon: 'flag',         name: 'Challenger',    unit: 'challenges',       th: [1, 5, 15, 40],       desc: 'Challenges finished' },
   ];
   // Cosmetic, earned and chosen: every rank reached, and silver / gold /
   // platinum in any award track, unlocks a title to show under your level.
@@ -174,6 +176,7 @@ const Gamify = (() => {
     sorted:  ['Sorted', 'Clear Eyed', 'Needs First'],
     rules:   ['Automator', 'Rule Maker', 'Autopilot'],
     quests:  ['Questing', 'Questsmith', 'Quest Master'],
+    challenges: ['Game On', 'Daredevil', 'Legend'],
   };
   const TITLE_ID_RE = /^(rank:[0-7]|badge:[a-z]+:[234])$/;
   function titleFor(id) {
@@ -327,8 +330,10 @@ const Gamify = (() => {
       spentByMonthCat.set(key, (spentByMonthCat.get(key) || 0) + amt);
     }
 
-    let xp = 0;
-    const ledger = { daily: 0, months: 0, goals: 0, weeks: 0, quests: 0, streak: 0 };
+    // Finished challenges and money moves, already held to so many a week (challenge.js)
+    const dared = { finished: 0, xp: 0, ...snap.challenges };
+    let xp = dared.xp;
+    const ledger = { daily: 0, months: 0, goals: 0, weeks: 0, quests: 0, streak: 0, challenges: dared.xp };
     let logDays = 0, entries = 0, sorted = 0, contributions = 0, rulesMade = 0;
     for (const [, d] of days) {
       const v = dayXP(d); xp += v; ledger.daily += v;
@@ -395,7 +400,7 @@ const Gamify = (() => {
     // Awards
     const values = {
       entries, days: logDays, streak: daily.longest, weeks: weekly.longest, planner: plannedMonths, under: underMonths,
-      saver: contributions, goals: goalsReached, sorted, rules: rulesMade, quests: questsDone,
+      saver: contributions, goals: goalsReached, sorted, rules: rulesMade, quests: questsDone, challenges: dared.finished,
     };
     const badges = BADGES.map((b) => {
       const v = values[b.id] || 0;
@@ -441,6 +446,8 @@ const Gamify = (() => {
     ['badge-check', 'Fully fund a savings goal', `${GOAL_REACHED_XP} XP`],
     ['calendar-days', 'Meet your weekly check-in goal', `${WEEK_GOAL_XP} XP a week`],
     ['scroll-text', 'Weekly quests', `30–60 XP each, ${ALL_QUESTS_XP} more for all three`],
+    ['flag', 'Finish a challenge', '40–300 XP, three a week'],
+    ['zap', 'The money move of the day', '10 XP'],
     ['flame', 'Streak milestones', '7, 14, 30, 60, 100, 180 and 365 days'],
   ];
 
