@@ -32,6 +32,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Refunds** — choose Refund when adding an entry, or type “refund 20 amazon”. It lowers what you spent in that category and gives the budget its money back, instead of counting as income
 - **From your bank** — drop in the CSV your bank or card gives you. Columns, dates and signs are worked out, names are tidied, categories are filled in, and what is here already, card payments and transfers are left out. You check the list first, and the whole import can be undone
 - **Bring in PennyWise+ Finance** — adds its entries, budgets, goals, rules and categories, straight from the same browser or from its backup file. Nothing here is replaced, and running it again adds only what is new
+- **Your other devices** — one file, sent to yourself, keeps phone and computer the same. What was added, changed or deleted on either is joined, and a repeating bill is never there twice. No server
 - **JSON backup/restore** — full data export and one-click restore
 - **Printable reports** — monthly summaries ready for PDF export
 - **Dark, ambient and light themes** — graphite dark by default, toggle in the sidebar
@@ -138,6 +139,7 @@ pennywise-plus/
 ├── sorter.js               # Picks the category for what you type
 ├── fun.js, fun.css         # Page banners, fun facts, the month story, coins, category picker
 ├── challenge.js            # Challenges, bingo and the move of the day (tested by tools/test-challenge.mjs)
+├── carry.js                # Keeps devices the same with a file (tested by tools/test-carry.mjs)
 ├── finance-import.js       # Reads PennyWise+ Finance records (tested by tools/test-finance-import.mjs)
 ├── charts.js, charts.css   # Every chart, as HTML and SVG (shared with PennyWise+ Finance)
 ├── vendor/                 # The Inter font and the receipt reader, with their licenses

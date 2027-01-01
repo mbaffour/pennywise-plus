@@ -182,10 +182,10 @@
         <div class="restore-zone hidden" id="restore-zone">
           <svg class="i i-lg" aria-hidden="true"><use href="#i-folder-open"/></svg>
           <div>
-            <div style="font-weight:600">Have a backup?</div>
-            <div style="font-size:var(--text-sm);color:var(--text-secondary)">Drop a <code>.json</code> backup file here, or click to restore</div>
+            <div style="font-weight:600">Have a backup, or a file from your other device?</div>
+            <div style="font-size:var(--text-sm);color:var(--text-secondary)">Drop the file here, or press to choose it</div>
           </div>
-          <input type="file" id="restore-input" accept=".json" style="display:none">
+          <input type="file" id="restore-input" accept=".json,.txt" style="display:none">
         </div>
 
         <!-- Dashboard Header -->
@@ -829,6 +829,28 @@
 
           <!-- Right: Export & Data Management -->
           <div>
+            <div class="label-caps" style="margin-bottom:8px">Your other devices</div>
+            <p class="devices-note">Use PennyWise+ on your phone and your computer. One file carries everything over, and what you added, changed or deleted on either is joined. Nothing in between.</p>
+            <p class="devices-note hidden" id="devices-last"></p>
+            <div class="devices-options">
+            <button type="button" class="export-option export-option-btn" id="devices-send">
+              <span class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></span>
+              <span class="export-option-body">
+                <span class="export-option-title">Send to a device</span>
+                <span class="export-option-desc">Makes one file with everything in it</span>
+              </span>
+              <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
+            </button>
+            <button type="button" class="export-option export-option-btn" id="devices-take">
+              <span class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg></span>
+              <span class="export-option-body">
+                <span class="export-option-title">Bring in a file</span>
+                <span class="export-option-desc">Joins the file from your other device with what is here</span>
+              </span>
+              <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
+            </button>
+            </div>
+            <input type="file" id="devices-file" accept=".txt,.json,text/plain,application/json" aria-label="PennyWise+ file from your other device" hidden>
             <div class="label-caps" style="margin-bottom:16px">Switch from PennyWise+ Finance</div>
             <button type="button" class="export-option export-option-btn" id="from-finance">
               <span class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-coins"/></svg></span>
@@ -864,7 +886,7 @@
                   <div class="export-option-desc">Import a previously exported JSON backup file</div>
                 </div>
                 <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
-                <input type="file" id="restore-file-input" accept=".json" style="display:none">
+                <input type="file" id="restore-file-input" accept=".json,.txt" style="display:none">
               </div>
             </div>
 
@@ -883,7 +905,7 @@
                 <div class="card-title" style="color:var(--income)"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg> Privacy</div>
               </div>
               <div style="font-size:var(--text-sm);color:var(--text-secondary);line-height:1.6">
-                PennyWise+ stores all data exclusively in your browser's IndexedDB. No data is ever sent to any server. No account required. Your financial data never leaves your device.
+                PennyWise+ stores all data exclusively in your browser's IndexedDB. No data is ever sent to any server. No account required. Your financial data never leaves your device unless you save or send it yourself.
               </div>
             </div>
 
@@ -1477,6 +1499,27 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="modal-carry-backdrop" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-carry-title">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-carry-title">Send to your other device</span>
+      <button class="btn-icon modal-close" data-modal="carry" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <ol class="carry-steps">
+        <li id="carry-how">Save the file, then get it to your other device.</li>
+        <li>On the other device, save it, open PennyWise+, go to Import and export and press Bring in a file.</li>
+        <li>To get what is new there back here, do the same the other way.</li>
+      </ol>
+      <p class="devices-note">The file holds everything, receipt photos too, and is not locked. Send it only to yourself.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary hidden" id="btn-carry-save">Save it instead</button>
+      <button class="btn btn-primary" id="btn-carry-send">Send the file</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="modal-confirm-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title">
     <div class="modal-header">
@@ -1564,6 +1607,7 @@
 <script src="repeat.js"></script>
 <script src="fun.js"></script>
 <script src="challenge.js"></script>
+<script src="carry.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
