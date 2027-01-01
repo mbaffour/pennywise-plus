@@ -120,20 +120,23 @@ const Fun = {
   },
 
   // ── Category picker: the most used as buttons, all of them behind More ──
-  async picker(select, box) {
+  async picker(select, box, onNew) {
     const used = {}; (await Transactions.getAll()).slice(0, 200).forEach(t => { used[t.categoryId] = (used[t.categoryId] || 0) + 1; });
     const offered = new Set([...select.options].map(o => Number(o.value)));
     const cats = State.categories.filter(c => offered.has(c.id)).sort((a, b) => (b.id === 18) - (a.id === 18) || (used[b.id] || 0) - (used[a.id] || 0));
     let open = false;
+    const room = onNew ? 6 : 7;      // two full rows, with More and New at the end
     const draw = (focus) => {
-      const now = Number(select.value), list = open ? cats : cats.slice(0, 7);
-      if (!open && now && !list.some(c => c.id === now)) { const c = cats.find(x => x.id === now); if (c) list[6] = c; }
+      const now = Number(select.value), list = open ? cats : cats.slice(0, room);
+      if (!open && now && !list.some(c => c.id === now)) { const c = cats.find(x => x.id === now); if (c) list[room - 1] = c; }
       box.innerHTML = list.map(c => `<button type="button" class="pick" data-cat="${c.id}" aria-pressed="${c.id === now}" style="--cat:${this.tint(c.color)}"><span aria-hidden="true">${Utils.esc(c.icon)}</span><small>${Utils.esc(c.name)}</small></button>`).join('')
-        + (cats.length > 7 ? `<button type="button" class="pick more" data-more aria-expanded="${open}"><span aria-hidden="true">${Icon(open ? 'x' : 'plus')}</span><small>${open ? 'Fewer' : 'More'}</small></button>` : '');
+        + (cats.length > room ? `<button type="button" class="pick more" data-more aria-expanded="${open}"><span aria-hidden="true">${Icon(open ? 'x' : 'chevron-down')}</span><small>${open ? 'Fewer' : 'More'}</small></button>` : '')
+        + (onNew ? `<button type="button" class="pick more" data-new><span aria-hidden="true">${Icon('plus')}</span><small>New</small></button>` : '');
       if (focus) box.querySelector(focus)?.focus();
     };
     box.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-new')) return onNew();
       if (b.hasAttribute('data-more')) { open = !open; draw('[data-more]'); return; }
       select.value = b.dataset.cat; select.dispatchEvent(new Event('change', { bubbles: true })); draw(`[data-cat="${b.dataset.cat}"]`);
     };

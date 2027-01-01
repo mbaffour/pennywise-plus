@@ -1000,7 +1000,7 @@ const Insights = {
         const top3 = topVendors.slice(0,3).reduce((s,v)=>s+v.amount,0);
         const pct  = ((top3/totalExpense)*100).toFixed(0);
         if (pct > 40) {
-          items.push({ type:'info', icon:'landmark', title:'A few merchants take most', body:`Your top 3 merchants account for ${pct}% of spending. Top: ${topVendors[0].vendor} at ${Utils.fmt(topVendors[0].amount)}.` });
+          items.push({ type:'info', icon:'landmark', title:'A few names take most', body:`Your top 3 account for ${pct}% of spending. Top: ${topVendors[0].vendor} at ${Utils.fmt(topVendors[0].amount)}.` });
         }
       }
 
@@ -1270,9 +1270,10 @@ const QuickEntry = {
     const id = await Transactions.add(parsed);
     const cat = State.getCat(parsed.categoryId);
     const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <a onclick="Views.Transactions.openEdit(${id})">Edit</a>`;
+    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`;
     confirm.classList.add('show');
-    setTimeout(() => confirm.classList.remove('show'), 4000);
+    clearTimeout(this._hide);
+    this._hide = setTimeout(() => confirm.classList.remove('show'), 8000);
     Fun.flip();
     await Views.Dashboard.refresh();
     return id;
@@ -2238,9 +2239,9 @@ const Views = {
         const ym  = `${t.date}`;
         const tags = (t.tags||[]).map(tag=>`<span class="tag">${Utils.esc(tag)}</span>`).join('');
         const receipt = t.receiptData ? `<span class="receipt-icon" title="View receipt" data-id="${t.id}">${Icon('receipt')}</span>` : '';
-        return `<tr>
+        return `<tr class="tx-row" data-action="edit" data-id="${t.id}">
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
-          <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor)||'<em style="color:var(--text-muted)">—</em>'}</span>${receipt}</td>
+          <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor || cat.name)}</span>${receipt}</td>
           <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span>${Utils.isRefund(t) ? ' <span class="tag">Refund</span>' : ''}</td>
           <td class="amount-cell ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
@@ -2248,7 +2249,7 @@ const Views = {
           <td>
             <div class="row-actions">
               <button class="btn-icon btn-sm" title="Edit" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
-              <button class="btn-icon btn-sm" title="Duplicate" data-action="dup" data-id="${t.id}">⧉</button>
+              <button class="btn-icon btn-sm" title="Duplicate" data-action="dup" data-id="${t.id}" aria-label="Duplicate">⧉</button>
               <button class="btn-icon btn-sm" title="Delete" data-action="del" data-id="${t.id}" style="color:var(--danger)" aria-label="Delete">${Icon('trash-2')}</button>
             </div>
           </td>
@@ -2266,7 +2267,7 @@ const Views = {
         return `${day}<div class="tx-card" data-action="edit" data-id="${t.id}">
           <div class="tx-card-icon" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
-            <div class="tx-card-vendor">${Utils.esc(t.vendor||'Unnamed')}</div>
+            <div class="tx-card-vendor">${Utils.esc(t.vendor||cat.name)}</div>
             <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.isRefund(t) ? 'Refund · ' : ''}${Utils.esc(cat.name)}</div>
           </div>
           <div class="tx-card-amount ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</div>
@@ -2359,8 +2360,31 @@ const Views = {
           select.value = keep.has(String(now)) ? String(now) : '18';
         }
       }
-      picks.closest('.form-group').classList.toggle('hidden', select.options.length < 2);
-      Fun.picker(select, picks);
+      this._newCat(false);
+      Fun.picker(select, picks, () => this._newCat(true));
+    },
+
+    // A category made here, without leaving the entry.
+    _newCat(open) {
+      const box = document.getElementById('tx-new-cat'), name = document.getElementById('tx-new-cat-name');
+      box.classList.toggle('hidden', !open);
+      name.value = ''; document.getElementById('tx-new-cat-icon').value = '';
+      if (open) { name.focus(); box.scrollIntoView({ block: 'nearest' }); }
+    },
+
+    async addCat() {
+      const field = document.getElementById('tx-new-cat-name'), name = field.value.trim().replace(/\s+/g, ' ');
+      if (!name) { field.focus(); return false; }
+      const select = document.getElementById('tx-category'), income = this._kind === 'income';
+      // The same name twice would split what is spent on it.
+      const had = State.categories.find(c => c.name.toLowerCase() === name.toLowerCase() && (income || c.id !== 18));
+      const colors = CONFIG.DEFAULT_CATEGORIES.map(c => c.color);
+      const id = had?.id ?? await Categories.add({ name, icon: document.getElementById('tx-new-cat-icon').value.trim() || '🏷️', color: colors[State.categories.length * 5 % colors.length] });
+      this._categoriesFor(income, id);
+      select.value = String(id);
+      this._picked = true;
+      Categories.populate(document.getElementById('tx-filter-category'), true, State.txFilters.categoryId);
+      return true;
     },
 
     // Expense, refund or income. Only a bill or a pay day can repeat.
@@ -2370,7 +2394,8 @@ const Views = {
       const box = document.getElementById('tx-recurring');
       box.closest('.form-group').classList.toggle('hidden', kind === 'refund');
       if (kind === 'refund') { box.checked = false; document.getElementById('tx-recurring-opts').classList.add('hidden'); }
-      document.getElementById('tx-pick-label').textContent = kind === 'refund' ? 'What was it back for?' : 'What was it for?';
+      document.getElementById('tx-pick-label').textContent = kind === 'refund' ? 'Category it goes back to' : 'Category';
+      document.getElementById('tx-vendor').placeholder = kind === 'income' ? 'e.g. Paycheck, Side job, Gift' : 'e.g. Lunch, Rent, Whole Foods';
     },
 
     // While no category was picked, the shop's name picks it, as it does in the quick box.
@@ -2387,7 +2412,7 @@ const Views = {
       this._picked = false;
       Transactions.getAll().then(all => { this._past = all; });
       Transactions.getVendors().then(v => { UI.vendorAutocomplete._vendors = v; });
-      document.getElementById('modal-tx-title').textContent = tx ? 'Edit entry' : 'Add an entry';
+      document.getElementById('modal-tx-title').textContent = tx ? `Edit ${Utils.isRefund(tx) ? 'refund' : tx.type}` : 'Add an entry';
       document.getElementById('btn-tx-delete').classList.toggle('hidden', !tx);
 
       document.getElementById('tx-date').value = tx?.date || Utils.today();
@@ -2441,6 +2466,8 @@ const Views = {
       if (!date) { UI.setError('tx-date-error','Date is required'); valid=false; }
       if (!amount || amount <= 0) { UI.setError('tx-amount-error','Enter a valid amount'); valid=false; }
       if (!valid) return;
+      // A new category that was typed but not added yet is meant too.
+      if (document.getElementById('tx-new-cat-name').value.trim()) await this.addCat();
 
       const refund = this._kind === 'refund', type = this._kind === 'income' ? 'income' : 'expense';
       const needsWants   = document.querySelector('input[name="tx-needs-wants"]:checked')?.value || null;
@@ -2672,7 +2699,7 @@ const Views = {
         ? `<ul class="bought">${bought.slice(0,50).map(p => `<li><span>${Utils.esc(p.name)}<small>${Utils.esc(State.getCat(p.category).name)} · ${p.times > 1 ? `${p.times} times, last ${Utils.fmt(p.last)}` : 'once'} on ${Utils.fmtDate(p.lastDate,'short')}</small></span><b>${Utils.fmt(p.total)}</b></li>`).join('')}</ul>`
         : `<p class="muted">Scan a receipt and every item on it is listed here.</p>`;
       const p = await Analytics.getPeriod(m, y);
-      Viz.bars('chart-merchants', { key: 'merchants', name: 'Top merchants', rows: p.by(p.expenses, t => t.vendor || 'No merchant').slice(0, 10), whole: p.spent, fmt: Utils.money });
+      Viz.bars('chart-merchants', { key: 'merchants', name: 'Where most went', rows: p.by(p.expenses, t => t.vendor || 'No name').slice(0, 10), whole: p.spent, fmt: Utils.money });
     },
 
     async _renderBreakdown(m,y) {
@@ -3186,9 +3213,9 @@ const Views = {
         </div>
 
         ${topVendors.length?`<div class="report-section">
-          <div class="report-section-title">Top Merchants</div>
+          <div class="report-section-title">Where most went</div>
           <table class="data-table" style="font-size:var(--text-sm)">
-            <thead><tr><th>Merchant</th><th>Amount</th></tr></thead>
+            <thead><tr><th>Name</th><th>Amount</th></tr></thead>
             <tbody>${topVendors.map(({v,a})=>`<tr><td>${Utils.esc(v)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(a)}</td></tr>`).join('')}</tbody>
           </table>
         </div>`:''}
@@ -3645,6 +3672,9 @@ const App = {
 
     document.getElementById('tx-vendor').addEventListener('input', () => Views.Transactions._guess());
     document.getElementById('tx-category').addEventListener('change', () => { Views.Transactions._picked = true; });
+
+    document.getElementById('btn-tx-new-cat').onclick = () => Views.Transactions.addCat();
+    ['tx-new-cat-name', 'tx-new-cat-icon'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); Views.Transactions.addCat(); } }));
 
     // Recurring toggle
     document.getElementById('tx-recurring').onchange = e => {
