@@ -422,7 +422,7 @@ const Transactions = {
   async duplicate(id) {
     const tx = await DB.get('transactions', id);
     if (!tx) return;
-    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, seriesId: _s, ...rest } = tx;
+    const { id: _id, createdAt: _c, receiptId: _r, financeId: _f, seriesId: _s, bankText: _b, ...rest } = tx;
     const today = Utils.today();
     return await DB.put('transactions', { ...rest, recurring: false, recurringInterval: null, date: today, yearMonth: Utils.yearMonth(today), createdAt: new Date().toISOString() });
   },
@@ -450,6 +450,7 @@ const Transactions = {
       items:            Receipt.cleanItems(data.items),
       createdAt:        data.createdAt || new Date().toISOString(),
       ...(data.seriesId ? { seriesId: data.seriesId } : {}),      // entries of one repeating bill share it
+      ...(data.bankText ? { bankText: data.bankText } : {}),      // the bank's words for it, so the same row is known next time
       ...(data.financeId ? { financeId: data.financeId } : {}),   // where it came from, so it is never brought in twice
     };
   },
@@ -987,116 +988,26 @@ const Insights = {
 };
 
 // ═══ 12. CSV IMPORT ══════════════════════════════════════════════════
+// statement.js reads the file; this decides categories and saves.
 const CSVImport = {
-  parse(text) {
-    const lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter(l=>l.trim());
-    const headers = this._parseLine(lines[0]);
-    const rows = lines.slice(1).map(l => this._parseLine(l));
-    return { headers, rows };
-  },
+  BANK: [[/dining|restaurant|food & drink|food and drink/i, 1], [/grocer/i, 2], [/^gas|automotive|auto &|transport/i, 3], [/travel/i, 10], [/fitness/i, 11], [/health|medical/i, 5], [/entertainment/i, 6], [/shopping|merchandise/i, 7], [/utilit|phone|internet/i, 8], [/education/i, 9], [/personal/i, 12], [/gift|donation/i, 16], [/mortgage|rent\b/i, 4]],
 
-  _parseLine(line) {
-    const result = [];
-    let inQ = false, cur = '';
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i];
-      if (c === '"') { inQ = !inQ; }
-      else if (c === ',' && !inQ) { result.push(cur.trim()); cur = ''; }
-      else { cur += c; }
+  // A name that is one of the categories here wins, then rules and what was chosen before, then the bank's own word for it.
+  sort(entries, past) {
+    const has = id => State.categories.some(c => c.id === id);
+    for (const e of entries) {
+      const own = State.categories.find(c => c.name.toLowerCase() === e.bankCategory.toLowerCase());
+      const id = own?.id ?? Sorter.pick({ text: `${e.vendor} ${e.raw}`, vendor: e.vendor, type: e.type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
+      const bank = id === 17 && e.type === 'expense' && this.BANK.find(([re]) => re.test(e.bankCategory))?.[1];
+      e.categoryId = bank && has(bank) ? bank : id; e.catBy = own ? 'you' : 'guess';
     }
-    result.push(cur.trim());
-    return result;
   },
 
-  detectColumns(headers) {
-    const h = headers.map(x => x.toLowerCase());
-    const find = (...terms) => {
-      let best = -1, bestScore = 0;
-      terms.forEach((term, ti) => {
-        h.forEach((name, i) => {
-          const score = name.includes(term) ? (10 - ti) : 0;
-          if (score > bestScore) { bestScore = score; best = i; }
-        });
-      });
-      return { idx: best, confidence: bestScore >= 8 ? 'high' : bestScore >= 5 ? 'medium' : 'low' };
-    };
-
-    return {
-      date:   find('date','time','posted','transaction date'),
-      amount: find('amount','total','debit','credit','charge'),
-      vendor: find('description','vendor','merchant','payee','name','memo'),
-      type:   find('type','transaction type','cr/dr'),
-      category: find('category','cat'),
-    };
-  },
-
-  async checkDuplicates(rows, mapping) {
-    const existing = await Transactions.getAll();
-    const toImport = [], duplicates = [];
-    rows.forEach((row, idx) => {
-      const date   = row[mapping.date.idx]   || '';
-      const amount = Math.abs(parseFloat((row[mapping.amount.idx]||'').replace(/[$,]/g,'')))||0;
-      const vendor = row[mapping.vendor.idx] || '';
-      const dup = existing.find(t => t.date === date && Math.abs(t.amount - amount) < 0.01 && t.vendor.toLowerCase() === vendor.toLowerCase());
-      if (dup) duplicates.push(idx);
-      else toImport.push(idx);
-    });
-    return { toImport, duplicates };
-  },
-
-  async importRows(rows, mapping, skipDups, applyRules) {
-    let imported = 0, skipped = 0;
-    const records = [];
-
-    for (const row of rows) {
-      try {
-        const rawAmount = (row[mapping.amount.idx]||'').replace(/[$,()]/g,'').trim();
-        const amount = Math.abs(parseFloat(rawAmount)||0);
-        if (!amount) { skipped++; continue; }
-
-        const dateRaw = row[mapping.date.idx] || Utils.today();
-        const date = this._parseDate(dateRaw);
-        const vendor = (row[mapping.vendor.idx] || '').trim();
-
-        let catId = 17;
-        if (mapping.category.idx >= 0) {
-          const catName = (row[mapping.category.idx]||'').toLowerCase();
-          const match = State.categories.find(c => c.name.toLowerCase().includes(catName) || catName.includes(c.name.toLowerCase()));
-          if (match) catId = match.id;
-        }
-        if (applyRules) {
-          const rulecat = Rules.applyToVendor(vendor);
-          if (rulecat) catId = rulecat;
-        }
-
-        const type = rawAmount.startsWith('-') ? 'expense' : 'income';
-
-        records.push({
-          date, yearMonth: Utils.yearMonth(date), amount, type, categoryId: catId,
-          vendor, paymentMethod: 'card', tags: [], recurring: false,
-          subcategory:'', notes:'', needsWants:null, fixedVariable:null, receiptData:null,
-          createdAt: new Date().toISOString(),
-        });
-        imported++;
-      } catch(e) { skipped++; }
-    }
-
-    if (records.length) await DB.bulkPut('transactions', records);
-    return { imported, skipped };
-  },
-
-  _parseDate(str) {
-    if (!str) return Utils.today();
-    str = str.trim();
-    // Already ISO
-    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0,10);
-    // MM/DD/YYYY or M/D/YYYY
-    const p = str.split(/[\/\-\.]/);
-    if (p.length === 3) {
-      if (p[0].length === 4) return `${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`;
-      return `${p[2].padStart(4,'20')}-${p[0].padStart(2,'0')}-${p[1].padStart(2,'0')}`;
-    }
-    return Utils.today();
+  async save(entries) {
+    const made = entries.map(e => Transactions._build({ ...e, bankText: e.raw }));
+    const keys = (await DB.addAll({ transactions: made })).transactions;
+    Rank.schedule();
+    return keys;
   },
 };
 
@@ -2792,8 +2703,7 @@ const Views = {
 
   // ── IMPORT / EXPORT ────────────────────────────────────────────
   ImportExport: {
-    _step: 1,
-    _rows: [], _headers: [], _mapping: {}, _filename: '',
+    _step: 1, _file: null, _map: null, _plus: undefined, _entries: [], _shown: 60,
 
     render() {
       this._bindDropZone();
@@ -2805,92 +2715,99 @@ const Views = {
       const zone  = document.getElementById('csv-drop-zone');
       const input = document.getElementById('csv-file-input');
       zone.onclick  = () => input.click();
-      input.onchange = e => e.target.files[0] && this._handleFile(e.target.files[0]);
+      input.onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) this._handleFile(f); };
       zone.ondragover  = e => { e.preventDefault(); zone.classList.add('dragover'); };
       zone.ondragleave = ()  => zone.classList.remove('dragover');
       zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); e.dataTransfer.files[0] && this._handleFile(e.dataTransfer.files[0]); };
     },
 
     async _handleFile(file) {
-      this._filename = file.name;
+      const bytes = new Uint8Array(await file.arrayBuffer()), start = String.fromCharCode(...bytes.slice(0, 4));
+      if (/^%PDF|^PK/.test(start)) { UI.toast(`That is ${start[0] === '%' ? 'a PDF' : 'a spreadsheet'}. On your bank's site, choose CSV when you download`, 'warning', 7000); return; }
+      let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('windows-1252').decode(bytes); }
+      this._file = Statement.parse(text); this._plus = undefined;
       document.getElementById('csv-filename-label').textContent = file.name;
-      const text = await file.text();
-      const { headers, rows } = CSVImport.parse(text);
-      this._headers = headers; this._rows = rows;
-      const mapping = CSVImport.detectColumns(headers);
-      this._mapping = mapping;
-      this._renderMapping(headers, mapping);
-      this._goStep(2);
+      if (!this._file.rows.length) { UI.toast('There are no entries in that file', 'warning'); return; }
+      const m = this._map = Statement.detect(this._file);
+      this._renderMapping();
+      if (m.date >= 0 && m.vendor >= 0 && (m.amount >= 0 || m.debit >= 0)) await this._review();
+      else this._goStep(2);
     },
 
-    _renderMapping(headers, mapping) {
-      const body = document.getElementById('column-mapping-body');
-      const fields = [
-        { key:'date',   label:'Date',        required:true  },
-        { key:'amount', label:'Amount',       required:true  },
-        { key:'vendor', label:'Description',  required:true  },
-        { key:'type',   label:'Type (opt)',   required:false },
-        { key:'category', label:'Category (opt)', required:false },
-      ];
-      body.innerHTML = fields.map(f => {
-        const mapped = mapping[f.key];
-        const conf = mapped?.idx >= 0 ? mapped.confidence : 'low';
-        return `<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border-subtle)">
-          <div style="flex:1;font-size:var(--text-sm)">${f.label}${f.required?'<span style="color:var(--danger)">*</span>':''}</div>
-          <span class="confidence-badge ${conf}">${conf.toUpperCase()}</span>
-          <select class="filter-select" data-field="${f.key}" style="width:180px">
-            <option value="-1">— Not mapped —</option>
-            ${headers.map((h,i)=>`<option value="${i}" ${(mapped?.idx===i)?'selected':''}>${h}</option>`).join('')}
-          </select>
-        </div>`;
-      }).join('');
-    },
-
-    async _buildMapping() {
-      const mapping = {};
-      document.querySelectorAll('#column-mapping-body select[data-field]').forEach(sel => {
-        mapping[sel.dataset.field] = { idx: Number(sel.value) };
-      });
-      return mapping;
+    _renderMapping() {
+      const { headers, rows } = this._file, like = i => rows.slice(0, 20).map(r => r[i]).find(Boolean);
+      const field = (key, label) => `<label class="csv-field"><span>${label}</span>
+        <select class="filter-select" data-field="${key}"><option value="-1">None</option>${headers.map((h, i) => `<option value="${i}" ${this._map[key] === i ? 'selected' : ''}>${Utils.esc(h || `Column ${i + 1}`)}${like(i) ? ` (${Utils.esc(like(i).slice(0, 24))})` : ''}</option>`).join('')}</select></label>`;
+      document.getElementById('column-mapping-body').innerHTML = [['date', 'Date'], ['vendor', 'Where'], ['amount', 'Amount']].map(f => field(...f)).join('')
+        + `<p class="csv-note">If money out and money in have a column each, choose them here instead of Amount.</p>` + [['debit', 'Money out'], ['credit', 'Money in'], ['type', 'In or out'], ['category', 'Category']].map(f => field(...f)).join('');
     },
 
     async _preview() {
-      this._mapping = await this._buildMapping();
-      const dateIdx = this._mapping.date?.idx; const amtIdx = this._mapping.amount?.idx;
-      if (dateIdx < 0 || amtIdx < 0) { UI.toast('Map Date and Amount columns','warning'); return; }
+      document.querySelectorAll('#column-mapping-body select[data-field]').forEach(sel => { this._map[sel.dataset.field] = Number(sel.value); });
+      const m = this._map, two = m.debit >= 0 && m.credit >= 0;
+      if (m.date < 0 || (m.amount < 0 && !two)) { UI.toast('Choose the date and the amount', 'warning'); return; }
+      if (m.amount >= 0) m.debit = m.credit = -1;
+      this._plus = undefined;
+      await this._review();
+    },
 
-      const { toImport, duplicates } = await CSVImport.checkDuplicates(this._rows, this._mapping);
-      const sample = this._rows.slice(0,20);
-      document.getElementById('csv-preview-stats').textContent = `${this._rows.length} rows · ${duplicates.length} duplicates`;
+    async _review() {
+      const all = await Transactions.getAll(), got = Statement.read(this._file, this._map, this._plus);
+      this._entries = Statement.match(got.entries, all); this._means = got.plus; this._shown = 60;
+      CSVImport.sort(this._entries, all);
+      this._entries.forEach(e => { e.on = !e.skip; });
+      this._renderReview(); this._goStep(3);
+    },
 
-      const thead = document.getElementById('csv-preview-thead');
-      thead.innerHTML = `<th>#</th>${this._headers.map(h=>`<th>${Utils.esc(h)}</th>`).join('')}<th>Status</th>`;
+    _renderReview() {
+      const fresh = this._entries.filter(e => !e.skip).sort((a, b) => b.date.localeCompare(a.date)), left = this._entries.filter(e => e.skip && e.skip !== 'unread'), lost = this._entries.length - fresh.length - left.length;
+      const why = { here: 'Already here', moved: 'Payment to a card, or a transfer' };
+      const row = e => { const i = this._entries.indexOf(e), cat = State.getCat(e.categoryId); return `<li class="csv-row${e.on ? '' : ' off'}" data-i="${i}">
+        <input type="checkbox" ${e.on ? 'checked' : ''} aria-label="Bring in ${Utils.esc(e.vendor || 'this entry')}">
+        <div class="csv-what"><b>${Utils.esc(e.vendor || 'No name')}</b><span>${Utils.fmtDate(e.date)}${e.skip ? ` · ${why[e.skip] || `Looks like your ${Utils.esc(e.same.vendor || 'entry')} of ${Utils.fmtDate(e.same.date)}`}` : ''}</span></div>
+        <div class="csv-sum"><b class="${e.type === 'income' ? 'in' : ''}">${e.type === 'income' ? '+' : '−'}${Utils.fmt(e.amount)}</b>
+        <select aria-label="Category for ${Utils.esc(e.vendor || 'this entry')}">${State.categories.map(c => `<option value="${c.id}" ${c.id === cat.id ? 'selected' : ''}>${Utils.esc(c.icon)} ${Utils.esc(c.name)}</option>`).join('')}</select></div></li>`; };
+      const list = document.getElementById('csv-list');
+      list.innerHTML = (fresh.length ? `<ul class="csv-list">${fresh.slice(0, this._shown).map(row).join('')}</ul>` : `<p class="csv-note">Nothing new here. Everything in this file is in PennyWise+ already, or is listed below.</p>`)
+        + (fresh.length > this._shown ? `<button class="btn btn-secondary btn-sm" id="csv-more">Show ${Math.min(60, fresh.length - this._shown)} more of ${fresh.length - this._shown}</button>` : '')
+        + (left.length ? `<details class="csv-left" ${this._leftOpen ? 'open' : ''}><summary>Left out (${left.length})</summary><p class="csv-note">Tick any that should come in after all.</p><ul class="csv-list">${left.slice(0, 200).map(row).join('')}</ul></details>` : '')
+        + (lost ? `<p class="csv-note">${lost} line${lost === 1 ? '' : 's'} had no date or amount and ${lost === 1 ? 'was' : 'were'} passed over.</p>` : '');
+      const way = document.getElementById('csv-way'); way.classList.toggle('hidden', !this._means); way.querySelector('select').value = this._means || 'in';
+      way.querySelector('select').onchange = e => { this._plus = e.target.value; this._review(); };
+      const more = document.getElementById('csv-more'); if (more) more.onclick = () => { this._shown += 60; this._renderReview(); };
+      const det = list.querySelector('details'); if (det) det.ontoggle = () => { this._leftOpen = det.open; };
+      list.onchange = ev => {
+        const e = this._entries[Number(ev.target.closest('.csv-row').dataset.i)];
+        if (ev.target.type === 'checkbox') { e.on = ev.target.checked; ev.target.closest('.csv-row').classList.toggle('off', !e.on); }
+        else {
+          // The same shop goes the same way, unless one was already set by hand.
+          const id = Number(ev.target.value); e.categoryId = id; e.catBy = 'you'; e.hand = true;
+          const same = this._entries.filter(x => x !== e && x.vendor === e.vendor && x.type === e.type && !x.hand);
+          same.forEach(x => { x.categoryId = id; x.catBy = 'you'; const sel = list.querySelector(`[data-i="${this._entries.indexOf(x)}"] select`); if (sel) sel.value = id; });
+          if (same.length) UI.toast(`All ${same.length + 1} from ${e.vendor} moved to ${State.getCat(id).name}`, 'info');
+        }
+        this._tally();
+      };
+      this._tally();
+    },
 
-      const tbody = document.getElementById('csv-preview-tbody');
-      tbody.innerHTML = sample.map((row,i)=>{
-        const isDup = duplicates.includes(i);
-        return `<tr class="${isDup?'duplicate':''}">
-          <td>${i+1}</td>
-          ${row.map(c=>`<td>${Utils.esc(c)}</td>`).join('')}
-          <td>${isDup?'<span style="color:var(--warning);font-size:10px">DUP</span>':'<span style="color:var(--income);font-size:10px">NEW</span>'}</td>
-        </tr>`;
-      }).join('');
-      this._goStep(3);
+    _tally() {
+      const on = this._entries.filter(e => e.on), sum = t => on.filter(e => e.type === t).reduce((s, e) => s + e.amount, 0), out = sum('expense'), into = sum('income');
+      document.getElementById('csv-preview-stats').textContent = [out && `${Utils.fmt(out)} out`, into && `${Utils.fmt(into)} in`].filter(Boolean).join(' · ');
+      const go = document.getElementById('btn-csv-import'); go.disabled = !on.length;
+      go.textContent = on.length ? `Add ${on.length} ${on.length === 1 ? 'entry' : 'entries'}` : 'Nothing to add';
     },
 
     async _import() {
-      const skipDups   = document.getElementById('csv-skip-dups').checked;
-      const applyRules = document.getElementById('csv-apply-rules').checked;
-      let rows = this._rows;
-      if (skipDups) {
-        const { toImport } = await CSVImport.checkDuplicates(rows, this._mapping);
-        rows = toImport.map(i=>rows[i]);
-      }
-      const { imported, skipped } = await CSVImport.importRows(rows, this._mapping, skipDups, applyRules);
-      document.getElementById('csv-result-icon').innerHTML  = Icon(imported>0?'circle-check':'info','i-xl');
-      document.getElementById('csv-result-title').textContent = `${imported} transactions imported`;
-      document.getElementById('csv-result-body').textContent  = `${skipped} rows skipped. Navigate to Transactions to review.`;
-      await State.load();
+      const on = this._entries.filter(e => e.on), go = document.getElementById('btn-csv-import');
+      if (!on.length || go.disabled) return;
+      go.disabled = true;
+      let keys; try { keys = await CSVImport.save(on); } catch { UI.toast('Could not save them. Nothing was added', 'error'); go.disabled = false; return; }
+      const n = keys.length, dates = on.map(e => e.date).sort();
+      document.getElementById('csv-result-title').textContent = `${n} ${n === 1 ? 'entry' : 'entries'} added`;
+      document.getElementById('csv-result-body').textContent = dates[0] === dates[n - 1] ? `From ${Utils.fmtDate(dates[0])}.` : `From ${Utils.fmtDate(dates[0])} to ${Utils.fmtDate(dates[n - 1])}. Bring in the next file any time: what is here already is left out.`;
+      const undo = document.getElementById('btn-csv-undo'); undo.classList.remove('hidden');
+      undo.onclick = async () => { undo.classList.add('hidden'); for (const k of keys) await DB.delete('transactions', k); UI.toast(`Import undone, ${n} ${n === 1 ? 'entry' : 'entries'} taken out`, 'info'); await this._review(); };
       this._goStep(4);
     },
 
@@ -2904,6 +2821,8 @@ const Views = {
         el.classList.toggle('active', s===n);
         el.classList.toggle('done',   s< n);
       });
+      const top = document.getElementById('wizard-steps');
+      if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start' });
     },
 
     _bindExports() {

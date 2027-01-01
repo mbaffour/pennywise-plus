@@ -740,7 +740,7 @@
 
           <!-- Left: CSV Import Wizard -->
           <div>
-            <div class="label-caps" style="margin-bottom:16px">CSV import</div>
+            <div class="label-caps" style="margin-bottom:16px">From your bank</div>
 
             <!-- Step indicator -->
             <div class="wizard-steps" id="wizard-steps">
@@ -751,7 +751,7 @@
               <div class="wizard-step-connector"></div>
               <div class="wizard-step" data-step="2">
                 <div class="wizard-step-num">2</div>
-                <div class="wizard-step-label">Map</div>
+                <div class="wizard-step-label">Columns</div>
               </div>
               <div class="wizard-step-connector"></div>
               <div class="wizard-step" data-step="3">
@@ -769,12 +769,12 @@
             <div id="wizard-step-1" class="wizard-pane">
               <div class="drop-zone" id="csv-drop-zone">
                 <div class="drop-zone-icon"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg></div>
-                <div class="drop-zone-label">Drop CSV file here</div>
-                <div class="drop-zone-hint">or click to browse</div>
-                <input type="file" id="csv-file-input" accept=".csv,.txt" style="display:none">
+                <div class="drop-zone-label">Drop a file from your bank here</div>
+                <div class="drop-zone-hint">A CSV file. Or tap to choose one</div>
+                <input type="file" id="csv-file-input" accept=".csv,.txt,.tsv,text/csv,text/plain,application/vnd.ms-excel" style="display:none">
               </div>
               <div style="margin-top:12px;font-size:var(--text-xs);color:var(--text-muted)">
-                Download <a href="sample_transactions.csv" download>sample_transactions.csv</a> to see the expected format.
+                Download <a href="sample_transactions.csv" download>sample_transactions.csv</a> to try it out. Most banks and cards call it "Download" or "Export" on the page that lists your transactions.
               </div>
             </div>
 
@@ -797,26 +797,14 @@
             <div id="wizard-step-3" class="wizard-pane hidden">
               <div class="card" style="margin-bottom:12px">
                 <div class="card-header">
-                  <div class="card-title">Preview</div>
-                  <div style="font-size:var(--text-xs);color:var(--text-muted)" id="csv-preview-stats"></div>
+                  <div class="card-title">Ready to add</div>
+                  <div style="font-size:var(--text-xs);color:var(--text-muted)" id="csv-preview-stats" aria-live="polite"></div>
                 </div>
-                <div class="preview-table-wrap">
-                  <table class="preview-table" id="csv-preview-table">
-                    <thead><tr id="csv-preview-thead"></tr></thead>
-                    <tbody id="csv-preview-tbody"></tbody>
-                  </table>
-                </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:12px;margin-top:8px;font-size:var(--text-sm)">
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="csv-skip-dups" checked> Skip duplicates
-                </label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="csv-apply-rules" checked> Apply auto-rules
-                </label>
+                <label class="csv-field hidden" id="csv-way"><span>Amounts without a minus are</span><select class="filter-select"><option value="out">Spending</option><option value="in">Money in</option></select></label>
+                <div id="csv-list"></div>
               </div>
               <div style="display:flex;gap:8px;margin-top:12px">
-                <button class="btn btn-secondary btn-sm" id="btn-csv-back-2"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg> Back</button>
+                <button class="btn btn-secondary btn-sm" id="btn-csv-back-2"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg> Change columns</button>
                 <button class="btn btn-primary btn-sm" id="btn-csv-import">Import <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
               </div>
             </div>
@@ -827,7 +815,7 @@
                 <div style="font-size:2.5em;margin-bottom:12px" id="csv-result-icon"><svg class="i i-xl" aria-hidden="true"><use href="#i-circle-check"/></svg></div>
                 <div style="font-size:var(--text-lg);font-weight:600;margin-bottom:8px" id="csv-result-title">Import complete</div>
                 <div style="font-size:var(--text-sm);color:var(--text-muted)" id="csv-result-body"></div>
-                <button class="btn btn-primary btn-sm" style="margin-top:16px" id="btn-csv-done">Done</button>
+                <div class="csv-done"><button class="btn btn-secondary btn-sm" id="btn-csv-undo">Undo this import</button><button class="btn btn-primary btn-sm" id="btn-csv-done">See them</button></div>
               </div>
             </div>
           </div>
@@ -1525,6 +1513,7 @@
 <script src="icons.js"></script>
 <script src="gamify.js"></script>
 <script src="charts.js"></script>
+<script src="statement.js"></script>
 <script src="finance-import.js"></script>
 <script src="art.js"></script>
 <script src="receipt.js"></script>
