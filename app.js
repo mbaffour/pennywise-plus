@@ -911,9 +911,10 @@ const Analytics = {
 
     // Goal progress (10 pts)
     const goals = await Goals.getAll();
-    if (goals.length > 0) {
-      const onTrack = goals.filter(g => Goals.calcProgress(g).onTrack).length;
-      score += Math.round((onTrack / goals.length) * 10);
+    // A full jar is on track, and one without a date cannot be late.
+    const judged = goals.filter(g => Number(g.targetAmount) > 0).map(g => Goals.calcProgress(g)).filter(p => !p.remaining || p.days !== null);
+    if (judged.length > 0) {
+      score += Math.round((judged.filter(p => !p.remaining || p.onTrack).length / judged.length) * 10);
     } else { score += 5; }
 
     return Math.min(100, Math.round(score));
