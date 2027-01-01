@@ -1355,17 +1355,22 @@
 
 <!-- Contribute to Goal Modal -->
 <div class="modal-backdrop" id="modal-contribute-backdrop" aria-hidden="true">
-  <div class="modal modal-sm" role="dialog" aria-modal="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="contribute-title">
     <div class="modal-header">
-      <span class="modal-title">Add funds</span>
+      <span class="modal-title" id="contribute-title">Add funds</span>
       <button class="btn-icon modal-close" data-modal="contribute" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
+      <div class="type-toggle">
+        <button type="button" class="type-toggle-btn active-income" id="contribute-in">Put in</button>
+        <button type="button" class="type-toggle-btn" id="contribute-out">Take out</button>
+      </div>
       <div class="form-group">
         <label class="form-label" for="contribute-amount">Amount</label>
         <input type="number" class="form-input amount-big" id="contribute-amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
         <div class="quick-amounts" id="contribute-quick"></div>
       </div>
+      <div class="goal-past" id="contribute-past"></div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary modal-close" data-modal="contribute">Cancel</button>

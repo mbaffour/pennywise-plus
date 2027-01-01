@@ -720,40 +720,50 @@ const Goals = {
 
   async delete(id) { await DB.delete('goals', id); },
 
+  // Money in, or with a minus, out again. More than the target counts too.
   async addContribution(id, amount) {
-    const g = await DB.get('goals', id);
-    if (!g) return;
-    const add = parseFloat(amount);
-    const newAmount = Math.min(g.targetAmount, (g.currentAmount || 0) + add);
-    const contributions = [...(Array.isArray(g.contributions) ? g.contributions : []), { date: Utils.today(), amount: add }];
-    const completedAt = g.completedAt || (newAmount >= g.targetAmount ? new Date().toISOString() : null);
-    await DB.put('goals', { ...g, currentAmount: newAmount, contributions, completedAt });
+    const g = await DB.get('goals', id), add = Math.round(parseFloat(amount) * 100) / 100;
+    if (!g || !add) return null;
+    const move = { date: Utils.today(), amount: add, key: Math.random().toString(36).slice(2) };
+    await this._move(g, add, [...this.moves(g), move]);
+    return { was: g, undo: async () => { const now = await DB.get('goals', id), i = now ? this.moves(now).findIndex(m => m.key === move.key) : -1; if (i >= 0) await this.dropContribution(id, i); } };
   },
 
-  calcProgress(g) {
-    const pct = g.targetAmount > 0 ? Math.min(100, (g.currentAmount / g.targetAmount) * 100) : 0;
-    const remaining = Math.max(0, g.targetAmount - g.currentAmount);
-    let monthsLeft = null, onTrack = false;
+  async dropContribution(id, index) {
+    const g = await DB.get('goals', id), gone = g && this.moves(g)[index];
+    if (!gone) return null;
+    await this._move(g, -gone.amount, this.moves(g).filter((_, i) => i !== index));
+    return { was: g, undo: async () => { const now = await DB.get('goals', id); if (now) await this._move(now, gone.amount, [...this.moves(now).slice(0, index), gone, ...this.moves(now).slice(index)]); } };
+  },
 
-    if (g.monthlyContribution > 0 && remaining > 0) {
-      monthsLeft = Math.ceil(remaining / g.monthlyContribution);
-    }
-    if (g.deadline) {
-      const months = Math.max(0, (new Date(g.deadline) - new Date()) / (1000*60*60*24*30.5));
-      const needed = remaining / Math.max(1, months);
-      onTrack = needed <= (g.monthlyContribution || 0);
-    }
-    return { pct, remaining, monthsLeft, onTrack };
+  moves(g) { return Array.isArray(g.contributions) ? g.contributions : []; },
+
+  async _move(g, by, contributions) {
+    const currentAmount = Math.max(0, Math.round(((g.currentAmount || 0) + by) * 100) / 100);
+    await DB.put('goals', { ...g, currentAmount, contributions, completedAt: this._reached(g, currentAmount) });
+  },
+  _reached(g, now) { return now >= g.targetAmount ? g.completedAt || new Date().toISOString() : null; },
+
+  calcProgress(g) {
+    const have = g.currentAmount || 0, pct = g.targetAmount > 0 ? Math.min(100, have / g.targetAmount * 100) : 0;
+    const remaining = Math.max(0, Math.round((g.targetAmount - have) * 100) / 100), today = new Date(`${Utils.today()}T12:00`), by = g.deadline ? new Date(`${g.deadline}T12:00`) : null;
+    const days = by ? Math.round((by - today) / 864e5) : null, needed = by && days > 0 ? remaining / Math.max(1, days / 30.44) : null;
+    return { pct, remaining, days, needed, onTrack: needed !== null && needed <= (g.monthlyContribution || 0) * 1.005 };
+  },
+
+  /** When it fills, in words: by the plan, and what the date asks for. */
+  outlook(g) {
+    const { remaining, days, needed, onTrack } = this.calcProgress(g), plan = g.monthlyContribution || 0;
+    if (!remaining) return '';
+    const date = g.deadline && Utils.fmtDate(g.deadline, 'short'), ask = days !== null && days <= 31 ? `${Utils.fmt(remaining)} by ${date}` : `${Utils.fmt(Math.ceil(needed))} a month gets you there by ${date}`;
+    if (days !== null) return days <= 0 ? `The date was ${date}` : onTrack ? `On track for ${date}` : plan ? `A bit behind. ${ask}` : ask;
+    return plan > 0 ? `Full by ${this.projectedDate(g)}` : 'Add a monthly amount to see when it fills';
   },
 
   projectedDate(g) {
-    if (!g.monthlyContribution || g.monthlyContribution <= 0) return null;
-    const remaining = g.targetAmount - g.currentAmount;
-    if (remaining <= 0) return 'Completed!';
-    const months = Math.ceil(remaining / g.monthlyContribution);
-    const d = new Date();
-    d.setMonth(d.getMonth() + months);
-    return d.toLocaleDateString('en-US', { month:'long', year:'numeric' });
+    const remaining = g.targetAmount - (g.currentAmount || 0), d = new Date();
+    if (!(g.monthlyContribution > 0) || remaining <= 0) return null;
+    return new Date(d.getFullYear(), d.getMonth() + Math.ceil(remaining / g.monthlyContribution), 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   },
 };
 
@@ -2558,19 +2568,19 @@ const Views = {
         return;
       }
       grid.innerHTML = goals.map(g => {
-        const { pct, remaining, onTrack } = Goals.calcProgress(g), done = remaining <= 0, projected = !done && Goals.projectedDate(g);
-        const when = done ? 'You did it' : g.deadline ? `${onTrack ? 'On track' : 'A bit behind'} for ${Utils.fmtDate(g.deadline,'short')}` : projected ? `Full by ${projected}` : 'Add a monthly amount to see when it fills';
+        const { pct, remaining } = Goals.calcProgress(g), done = remaining <= 0;
+        const when = done ? 'You did it' : Goals.outlook(g);
         return `<div class="goal-card${done ? ' done' : ''}" style="--cat:${Fun.tint(g.color)}">
           <div class="goal-words">
             <div class="goal-name">${Utils.esc(g.name)}</div>
             <div class="goal-pct">${done ? 'Reached' : `${Math.floor(pct)}%`}</div>
-            <div class="goal-target">${done ? Utils.fmt(g.targetAmount) : `${Utils.fmt(g.currentAmount)} of ${Utils.fmt(g.targetAmount)}`}</div>
+            <div class="goal-target">${done ? Utils.fmt(g.currentAmount) : `${Utils.fmt(g.currentAmount)} of ${Utils.fmt(g.targetAmount)}`}</div>
             <div class="goal-when">${done ? '' : `${Utils.fmt(remaining)} to go. `}${when}</div>
           </div>
           ${done ? Fun.art('cup', 'goal-jar') : `<img class="goal-jar" src="${Budgets.jar(pct / 100)}" alt="" width="310" height="360">`}
           <div class="goal-card-actions">
-            ${done ? '' : `<button class="btn btn-secondary" onclick="Views.Goals._openContribute(${g.id})">${Icon('coins')} Drop coins in</button>`}
-            <button class="btn btn-ghost" onclick="Views.Goals._openGoalModal(${g.id})" aria-label="Edit ${Utils.esc(g.name)}">${Icon('pencil')}${done ? ' Edit' : ''}</button>
+            <button class="btn btn-secondary" onclick="Views.Goals._openContribute(${g.id})">${Icon('coins')} ${done ? 'Money in and out' : 'Drop coins in'}</button>
+            <button class="btn btn-ghost" onclick="Views.Goals._openGoalModal(${g.id})" aria-label="Edit ${Utils.esc(g.name)}">${Icon('pencil')}</button>
           </div>
         </div>`;
       }).join('');
@@ -2611,6 +2621,9 @@ const Views = {
         monthlyContribution: parseFloat(document.getElementById('goal-monthly').value)||0,
         color: document.getElementById('goal-color').value||'#5b9bd5',
       };
+      if (data.currentAmount < 0 || data.monthlyContribution < 0) { UI.toast('Amounts cannot be below zero','warning'); return; }
+      const old = State.editingGoalId && await DB.get('goals', State.editingGoalId);
+      data.completedAt = Goals._reached({ ...old, ...data, completedAt: old?.completedAt }, data.currentAmount);
       if (State.editingGoalId) await Goals.update(State.editingGoalId, data);
       else await Goals.add(data);
       UI.closeModal('goal'); UI.toast('Goal saved','success');
@@ -2619,25 +2632,46 @@ const Views = {
 
     _openContribute(id) {
       State.contributeGoalId = id;
-      const input = document.getElementById('contribute-amount'), quick = document.getElementById('contribute-quick');
-      input.value='';
-      DB.get('goals', id).then(g => {
-        const left = Math.round((g.targetAmount - (g.currentAmount || 0)) * 100) / 100;
-        quick.innerHTML = [5, 10, 25, 50, 100].filter(v => v < left).slice(0, 4).map(v => `<button type="button" data-v="${v}">${Utils.fmt(v).replace('.00','')}</button>`).join('') + (left > 0 ? `<button type="button" data-v="${left}">Fill it, ${Utils.fmt(left)}</button>` : '');
-        quick.onclick = e => { const b = e.target.closest('button'); if (b) input.value = b.dataset.v; };
-      });
+      document.getElementById('contribute-amount').value = '';
+      this._way(1);
       UI.openModal('contribute');
-      input.focus();
+      document.getElementById('contribute-amount').focus();
+    },
+
+    async _way(way) {
+      this._sign = way;
+      const g = await DB.get('goals', State.contributeGoalId), $ = id => document.getElementById(id);
+      if (!g) return;
+      const have = g.currentAmount || 0, left = Math.round((g.targetAmount - have) * 100) / 100, most = way > 0 ? left : have;
+      $('contribute-title').textContent = g.name;
+      $('contribute-in').classList.toggle('active-income', way > 0); $('contribute-in').setAttribute('aria-pressed', way > 0);
+      $('contribute-out').classList.toggle('active-expense', way < 0); $('contribute-out').setAttribute('aria-pressed', way < 0);
+      $('contribute-out').disabled = !(have > 0);
+      $('btn-contribute-save').textContent = way > 0 ? 'Put in' : 'Take out';
+      $('contribute-quick').innerHTML = [5, 10, 25, 50, 100].filter(v => v < most).slice(0, 4).map(v => `<button type="button" data-v="${v}">${Utils.fmt(v).replace('.00','')}</button>`).join('') + (most > 0 ? `<button type="button" data-v="${most}">${way > 0 ? 'The rest' : 'All of it'}, ${Utils.fmt(most)}</button>` : '');
+      $('contribute-quick').onclick = e => { const b = e.target.closest('button'); if (b) $('contribute-amount').value = b.dataset.v; };
+      const moves = Goals.moves(g).map((m, i) => ({ ...m, i })).reverse();
+      $('contribute-past').innerHTML = moves.length ? `<div class="form-label">So far</div><ul>${moves.slice(0, 30).map(m => `<li><span>${Utils.fmtDate(m.date)}</span><b class="${m.amount > 0 ? 'in' : ''}">${m.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(m.amount))}</b><button type="button" class="btn-icon" data-i="${m.i}" aria-label="Remove ${Utils.fmt(Math.abs(m.amount))} of ${Utils.fmtDate(m.date)}">${Icon('x')}</button></li>`).join('')}</ul>` : '';
+      $('contribute-past').onclick = async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const done = await Goals.dropContribution(g.id, Number(b.dataset.i));
+        this._undo('Taken off the list', done?.undo); await this._way(this._sign); await this.refresh();
+      };
+    },
+
+    // Each Undo takes back its own change only, whatever came after it.
+    _undo(words, undo, type = 'info', ms = 5000) {
+      if (undo) UI.toast(words, type, ms, async () => { await undo(); await this.refresh(); if (State.contributeGoalId) await this._way(this._sign); });
     },
 
     async saveContribution() {
-      const amt = parseFloat(document.getElementById('contribute-amount').value);
-      if (!amt || amt<=0) { UI.toast('Enter a valid amount','warning'); return; }
-      await Goals.addContribution(State.contributeGoalId, amt);
-      const g = await DB.get('goals', State.contributeGoalId), full = g && g.currentAmount >= g.targetAmount;
+      const amt = parseFloat(document.getElementById('contribute-amount').value), id = State.contributeGoalId, before = await DB.get('goals', id);
+      if (!amt || amt <= 0) { UI.toast('Enter a valid amount','warning'); return; }
+      if (this._sign < 0 && amt > (before?.currentAmount || 0)) { UI.toast(`There is ${Utils.fmt(before?.currentAmount || 0)} in it`, 'warning'); return; }
+      const done = await Goals.addContribution(id, amt * this._sign), was = done?.was || {}, g = await DB.get('goals', id), full = g && this._sign > 0 && g.currentAmount >= g.targetAmount && !(was.currentAmount >= was.targetAmount);
       UI.closeModal('contribute');
-      UI.toast(full ? `${g.name} is full. You did it!` : `${Utils.fmt(amt)} in the ${g?.name || 'goal'} jar`, 'success', full ? 6000 : 3500);
-      if (full) { Fun.rain(); Rank.chime(3); } else Fun.flip();
+      this._undo(full ? `${g.name} is full. You did it!` : `${Utils.fmt(amt)} ${this._sign > 0 ? 'in' : 'out of'} the ${g?.name || 'goal'} jar`, done?.undo, 'success', full ? 7000 : 5000);
+      if (full) { Fun.rain(); Rank.chime(3); } else if (this._sign > 0) Fun.flip();
       await this.refresh();
     },
   },
@@ -3482,12 +3516,13 @@ const App = {
     document.getElementById('btn-add-goal').onclick       = () => Views.Goals._openGoalModal();
     document.getElementById('btn-goals-empty-add').onclick = () => Views.Goals._openGoalModal();
     document.getElementById('btn-goal-save').onclick      = () => Views.Goals.save();
+    document.getElementById('contribute-in').onclick = () => Views.Goals._way(1);
+    document.getElementById('contribute-out').onclick = () => Views.Goals._way(-1);
     document.getElementById('btn-contribute-save').onclick = () => Views.Goals.saveContribution();
     document.getElementById('btn-goal-delete').onclick    = async () => {
-      const ok = await UI.confirm('Delete this goal?','Delete Goal');
-      if(!ok)return;
+      const was = await DB.get('goals', State.editingGoalId);
       await Goals.delete(State.editingGoalId);
-      UI.closeModal('goal'); UI.toast('Goal deleted','info');
+      UI.closeModal('goal'); Views.Goals._undo(`${was?.name || 'Goal'} deleted`, () => DB.put('goals', was), 'info', 7000);
       await Views.Goals.refresh();
     };
 

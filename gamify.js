@@ -129,7 +129,7 @@ const Gamify = (() => {
     entries: { slot: 'habit', icon: 'receipt',        label: 'Record 10 entries',            hint: 'Quick add is the fastest way',               xp: 40, test: (w) => w.entries >= 10, prog: (w) => [Math.min(10, w.entries), 10] },
     days5:   { slot: 'habit', icon: 'flame',          label: 'Log on 5 different days',      hint: 'A minute a day is enough',                    xp: 60, test: (w) => w.logDays >= 5, prog: (w) => [Math.min(5, w.logDays), 5] },
     sort5:   { slot: 'plan',  icon: 'tag',            label: 'Tag 5 entries as need or want', hint: 'In the entry form, under Need / Want',       xp: 30, test: (w) => w.sorted >= 5, prog: (w) => [Math.min(5, w.sorted), 5] },
-    save:    { slot: 'plan',  icon: 'piggy-bank',     label: 'Add money to a savings goal',  hint: 'Goals → Add funds',                           xp: 40, test: (w) => w.contributions > 0 },
+    save:    { slot: 'plan',  icon: 'piggy-bank',     label: 'Add money to a savings goal',  hint: 'Goals → Drop coins in',                           xp: 40, test: (w) => w.contributions > 0 },
     budget:  { slot: 'plan',  icon: 'wallet',         label: 'Have a budget for this month', hint: 'Budget → set an overall or category limit',   xp: 30, test: (w) => w.budgetSet },
     rule:    { slot: 'plan',  icon: 'wand-sparkles',  label: 'Write an auto-categorize rule', hint: 'Rules → Add rule',                          xp: 30, test: (w) => w.rulesMade > 0 },
     less:    { slot: 'bonus', icon: 'trending-down',  label: 'Spend less than last week',    hint: 'Counts once you have logged on 3 days',       xp: 50, test: (w) => w.logDays >= 3 && w.lastSpent > 0 && w.spent < w.lastSpent, prog: (w) => [Math.min(3, w.logDays), 3] },
