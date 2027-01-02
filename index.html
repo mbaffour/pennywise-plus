@@ -130,6 +130,7 @@
       <span class="topbar-title" id="topbar-title">Dashboard</span>
     </div>
     <button class="btn-icon" id="btn-mobile-add" aria-label="Add transaction"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <button class="btn-icon" type="button" data-undo-open aria-label="Undo a mistake" title="Undo a mistake"><svg class="i" aria-hidden="true"><use href="#i-rotate-ccw"/></svg></button>
     <button class="rank-chip hidden" id="topbar-rank-chip" onclick="App.navigate('rewards')" aria-label="Your rank and streak">
       <span class="rank-chip-streak"><svg class="i" aria-hidden="true"><use href="#i-flame"/></svg><b id="topbar-streak">0</b></span>
       <span class="rank-chip-level" id="topbar-level">Lv 1</span>
@@ -154,6 +155,7 @@
           autocomplete="off"
         >
         <button class="btn btn-secondary quick-scan" type="button" data-scan aria-label="Scan a receipt"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> <span>Scan receipt</span></button>
+        <button class="btn btn-secondary quick-undo" type="button" data-undo-open><svg class="i" aria-hidden="true"><use href="#i-rotate-ccw"/></svg> Undo</button>
         <span class="quick-entry-hint">Press <kbd class="kbd">N</kbd> to open full form</span>
         <div class="quick-entry-confirm" id="quick-entry-confirm" role="status"></div>
       </div>
@@ -1455,6 +1457,16 @@
 </div>
 
 <!-- Who owes who -->
+<div class="modal-backdrop" id="modal-undo-backdrop" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="undo-title">
+    <div class="modal-header">
+      <span class="modal-title" id="undo-title">Undo a mistake</span>
+      <button class="btn-icon modal-close" data-modal="undo" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body" id="undo-list"></div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="modal-owed-backdrop" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="owed-form-title">
     <div class="modal-header">
@@ -1614,6 +1626,7 @@
     <div class="shortcut-row"><span class="shortcut-desc">Analytics</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">A</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Challenges</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">C</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Rewards</span><div class="shortcut-keys"><kbd class="kbd">G</kbd> <kbd class="kbd">W</kbd></div></div>
+    <div class="shortcut-row"><span class="shortcut-desc">Undo, and put back</span><div class="shortcut-keys"><kbd class="kbd">ctrl</kbd> <kbd class="kbd">Z</kbd> <kbd class="kbd">ctrl</kbd> <kbd class="kbd">shift</kbd> <kbd class="kbd">Z</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Quick backup</span><div class="shortcut-keys"><kbd class="kbd">ctrl</kbd> <kbd class="kbd">S</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Close modal / escape</span><div class="shortcut-keys"><kbd class="kbd">Esc</kbd></div></div>
     <div class="shortcut-row"><span class="shortcut-desc">Show this overlay</span><div class="shortcut-keys"><kbd class="kbd">?</kbd></div></div>
@@ -1664,6 +1677,7 @@
 <script src="fun.js"></script>
 <script src="challenge.js"></script>
 <script src="carry.js"></script>
+<script src="undo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
