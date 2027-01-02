@@ -1818,7 +1818,7 @@ const Rank = {
       $('celebrate-art').innerHTML = this.flame(item.flame.id, 'flame-big');
       $('celebrate-kicker').textContent = `${item.days}-day streak`;
       $('celebrate-title').textContent = item.flame.name;
-      $('celebrate-text').textContent = item.flame.next ? `Your flame has a new colour. ${item.flame.next.name} comes at ${item.flame.next.min} days.` : 'The last stage. It stays lit as long as you do.';
+      $('celebrate-text').textContent = item.flame.next ? `Your flame has a new color. ${item.flame.next.name} comes at ${item.flame.next.min} days.` : 'The last stage. It stays lit as long as you do.';
     } else {
       $('celebrate-art').innerHTML = Art.spinner(item.rank.name);
       $('celebrate-kicker').textContent = 'Your rank';
@@ -2080,6 +2080,20 @@ const Views = {
           fw.classList.remove('hidden');
         } else { fw.classList.add('hidden'); }
       }
+      await this._monthDone();
+    },
+
+    // For a week after a month ends, a way to look back at it.
+    async _monthDone() {
+      const now = new Date(), box = document.getElementById('month-done'), d = new Date(now.getFullYear(), now.getMonth() - 1, 1), key = Utils.dateKey(d).slice(0, 7), name = d.toLocaleDateString('en-US', { month: 'long' });
+      const on = now.getDate() <= 7 && State.dashPeriod === 'month' && State.dashMonth === now.getMonth() + 1 && State.dashYear === now.getFullYear() && State.getSetting('monthSeen') !== key;
+      const s = on ? await Transactions.getSummary(d.getMonth() + 1, d.getFullYear()) : null, show = !!s && s.totalIncome + s.totalExpense > 0;
+      box.classList.toggle('hidden', !show);
+      if (!show) return;
+      const net = s.totalIncome - s.totalExpense, seen = () => { box.classList.add('hidden'); return State.setSetting('monthSeen', key); };
+      box.innerHTML = `<div><b>${name} is done</b><span>${!s.totalIncome ? `You spent ${Utils.fmt(s.totalExpense)}` : net >= 0 ? `You kept ${Utils.fmt(net)} of ${Utils.fmt(s.totalIncome)}` : `You spent ${Utils.fmt(-net)} more than came in`}</span></div><button type="button" class="btn btn-secondary btn-sm" data-look>Look back</button><button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
+      box.querySelector('[data-look]').onclick = () => { seen(); Fun.story.open(d.getMonth() + 1, d.getFullYear()); };
+      box.querySelector('[data-shut]').onclick = seen;
     },
 
     // The biggest categories as colour tiles, the latest entries, and goals.
@@ -2135,9 +2149,11 @@ const Views = {
       const show = (id, value, before, moreIsGood) => {
         const el = document.getElementById(id);
         const diff = before > 0 ? (value - before) / before * 100 : null;
-        el.textContent = diff === null ? (period === 'week' ? 'This week' : 'Nothing to compare yet')
+        // Before the first pay day of a month, "100% less" says nothing true about it.
+        const none = cur && !value && diff !== null;
+        el.textContent = none ? `${Utils.fmt(before)} by now last month` : diff === null ? (period === 'week' ? 'This week' : 'Nothing to compare yet')
           : Math.abs(diff) < 1 ? 'Same as last month' : `${Math.abs(diff).toFixed(0)}% ${diff > 0 ? 'more' : 'less'} than last month`;
-        el.className = `stat-trend ${diff === null || Math.abs(diff) < 1 ? 'neutral' : (diff > 0) === moreIsGood ? 'good' : 'bad'}`;
+        el.className = `stat-trend ${none || diff === null || Math.abs(diff) < 1 ? 'neutral' : (diff > 0) === moreIsGood ? 'good' : 'bad'}`;
         el.title = cur && diff !== null ? `Compared with the first ${upTo} days of last month` : '';
       };
       show('stat-income-trend', income, sumOf('income'), true);
@@ -2308,7 +2324,7 @@ const Views = {
       const active = [fx.categoryId, fx.type, fx.month, fx.payment, fx.dateStart, fx.dateEnd].filter(Boolean).length;
       document.getElementById('tx-filter-count').textContent = active || '';
       document.getElementById('btn-tx-clear-filters').classList.toggle('hidden', !active && !fx.search);
-      document.getElementById('tx-count-label').textContent = `${total} transaction${total!==1?'s':''}`;
+      document.getElementById('tx-count-label').textContent = total === 1 ? '1 entry in all' : `${total} entries in all`;
       document.getElementById('tx-empty').classList.toggle('hidden', total > 0);
       document.getElementById('tx-table-wrap').style.display = total > 0 ? '' : 'none';
 
@@ -3226,7 +3242,7 @@ const Views = {
 
   // ── REPORTS ────────────────────────────────────────────────────
   Reports: {
-    render() {
+    async render() {
       const sel = document.getElementById('report-month');
       sel.innerHTML='';
       const now = new Date();
@@ -3235,10 +3251,13 @@ const Views = {
         const o=document.createElement('option');
         o.value=`${d.getFullYear()}-${d.getMonth()+1}`;
         o.textContent=d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
-        if(i===0)o.selected=true;
         sel.appendChild(o);
       }
-      document.getElementById('report-month').onchange = () => Fun.headline('reports');
+      // In the first days of a month there is more to read in the one that just ended.
+      const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      sel.selectedIndex = now.getDate() <= 4 && (await Transactions.getByYearMonth(last.getMonth() + 1, last.getFullYear())).length ? 1 : 0;
+      sel.onchange = () => { Fun.headline('reports'); this.generate(); };
+      document.getElementById('report-period').onchange = () => this.generate();
       Fun.headline('reports');
       const type = document.getElementById('report-type'), show = (id, on) => { document.getElementById(id).style.display = on ? (id === 'report-custom-range' ? 'flex' : '') : 'none'; };
       type.onchange = () => {
@@ -3247,6 +3266,9 @@ const Views = {
         show('report-period-selector', !['monthly', 'custom'].includes(type.value));
         this.periods = this.periodsFor(type.value);
         document.getElementById('report-period').innerHTML = this.periods.map((p, i) => `<option value="${i}">${Utils.esc(p.label)}</option>`).join('');
+        // Dates of one's own are picked first. Everything else is made right away.
+        document.getElementById('btn-generate-report').classList.toggle('hidden', type.value !== 'custom');
+        if (type.value !== 'custom') this.generate();
       };
       type.onchange();
     },
@@ -3277,6 +3299,7 @@ const Views = {
     },
 
     async generate() {
+      const turn = this._turn = (this._turn || 0) + 1;
       const type = document.getElementById('report-type').value;
       let m,y,startDate,endDate,title,period;
       if (type==='custom') {
@@ -3329,6 +3352,9 @@ const Views = {
       const versus = !earlier.length ? '' : Math.abs(change) < 0.005 ? 'The same as before' : `${Utils.fmt(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${was.open ? 'by this point last time' : 'the time before'}`;
 
       const won = Challenges.between(startDate, endDate), quiet = await Challenges.quietDays(startDate, endDate);
+      // What moved in and out of savings. It is neither income nor spending, so it has its own numbers.
+      const moved = Goals.overview(await Goals.getAll()).moves.filter(x => x.date >= startDate && x.date <= endDate), movedIn = moved.reduce((s, x) => s + Math.max(0, x.amount), 0), movedOut = moved.reduce((s, x) => s + Math.max(0, -x.amount), 0);
+      if (turn !== this._turn) return;   // another period was picked meanwhile
       const preview = document.getElementById('report-preview');
       preview.innerHTML = `<div class="report-doc" id="report-doc">
         <div class="report-doc-header">
@@ -3339,17 +3365,19 @@ const Views = {
         <div class="report-section">
           <div class="report-section-title">Summary</div>
           <div class="report-stat-row">
-            <div class="report-stat"><span class="report-stat-label">Total Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
-            <div class="report-stat"><span class="report-stat-label">Total Expenses</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
-            <div class="report-stat"><span class="report-stat-label">Net Savings</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${signed(net)}</span></div>
-            <div class="report-stat"><span class="report-stat-label">Savings Rate</span><span class="report-stat-value">${totalInc > 0 ? `${rate.toFixed(1)}%` : '—'}</span></div>
-            <div class="report-stat"><span class="report-stat-label">Transactions</span><span class="report-stat-value">${txs.length}</span></div>
-            ${quiet ? `<div class="report-stat"><span class="report-stat-label">No-Spend Days</span><span class="report-stat-value">${quiet}</span></div>` : ''}
+            <div class="report-stat"><span class="report-stat-label">Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Spent</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
+            <div class="report-stat"><span class="report-stat-label">Kept</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${signed(net)}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Share kept</span><span class="report-stat-value">${totalInc > 0 ? `${rate.toFixed(1)}%` : '—'}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Entries</span><span class="report-stat-value">${txs.length}</span></div>
+            ${movedIn ? `<div class="report-stat"><span class="report-stat-label">Put into savings</span><span class="report-stat-value">${Utils.fmt(movedIn)}</span></div>` : ''}
+            ${movedOut ? `<div class="report-stat"><span class="report-stat-label">Taken out of savings</span><span class="report-stat-value">${Utils.fmt(movedOut)}</span></div>` : ''}
+            ${quiet ? `<div class="report-stat"><span class="report-stat-label">Days with nothing spent</span><span class="report-stat-value">${quiet}</span></div>` : ''}
           </div>
         </div>
 
         ${months.length > 1 ? `<div class="report-section">
-          <div class="report-section-title">Month by Month</div>
+          <div class="report-section-title">Month by month</div>
           <table class="data-table by-month" style="font-size:var(--text-sm)">
             <thead><tr><th>Month</th><th>Income</th><th>Spent</th><th>Kept</th></tr></thead>
             <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${new Date(yy, mm - 1, 1).toLocaleDateString('en-US', oneYear ? { month: 'short' } : { month: 'short', year: '2-digit' })}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${signed(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
@@ -3357,9 +3385,9 @@ const Views = {
         </div>` : ''}
 
         <div class="report-section">
-          <div class="report-section-title">Spending by Category</div>
+          <div class="report-section-title">Where it went</div>
           <table class="data-table" style="font-size:var(--text-sm)">
-            <thead><tr><th>Category</th><th>Amount</th><th>% of Total</th></tr></thead>
+            <thead><tr><th>Category</th><th>Amount</th><th>Share</th></tr></thead>
             <tbody>${catBreakdown.map(({cat,amount})=>`<tr><td>${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(amount)}</td><td>${totalExp>0?(amount/totalExp*100).toFixed(1):0}%</td></tr>`).join('')}</tbody>
           </table>
         </div>
@@ -3381,9 +3409,9 @@ const Views = {
         </div>` : ''}
 
         ${topTx.length?`<div class="report-section">
-          <div class="report-section-title">Largest Transactions</div>
+          <div class="report-section-title">Biggest buys</div>
           <table class="data-table" style="font-size:var(--text-sm)">
-            <thead><tr><th>Date</th><th>Vendor</th><th>Category</th><th>Amount</th></tr></thead>
+            <thead><tr><th>Date</th><th>Name</th><th>Category</th><th>Amount</th></tr></thead>
             <tbody>${topTx.map(t=>`<tr><td>${Utils.fmtDate(t.date,'short')}</td><td>${Utils.esc(t.vendor||'—')}</td><td>${Utils.esc(State.getCat(t.categoryId).name)}</td><td style="font-family:var(--font-mono);color:var(--expense)">${Utils.fmt(t.amount)}</td></tr>`).join('')}</tbody>
           </table>
         </div>`:''}
