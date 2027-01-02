@@ -467,6 +467,7 @@ const Transactions = {
       receiptId:        data.receiptId || null,     // entries that came from one receipt share it
       items:            Receipt.cleanItems(data.items),
       createdAt:        data.createdAt || new Date().toISOString(),
+      ...(type === 'expense' && data.paidFrom?.name ? { paidFrom: { at: data.paidFrom.at || '', name: data.paidFrom.name } } : {}),   // the savings it was paid from
       ...(data.seriesId ? { seriesId: data.seriesId } : {}),      // entries of one repeating bill share it
       ...(data.bankText ? { bankText: data.bankText } : {}),      // the bank's words for it, so the same row is known next time
       ...(data.financeId ? { financeId: data.financeId } : {}),   // where it came from, so it is never brought in twice
@@ -545,7 +546,9 @@ const Transactions = {
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 10);
 
-    return { totalExpense, totalIncome, netSavings, savingsRate, byCategory, topVendors, txs, expenses, income };
+    // What was put in savings is still theirs, but it is no longer there to spend.
+    const ym = `${year}-${String(month).padStart(2, '0')}`, saved = Goals.fromIncome(await Goals.getAll(), `${ym}-01`, `${ym}-31`);
+    return { totalExpense, totalIncome, netSavings, savingsRate, saved, paid: Goals.paidSum(txs), left: Math.round((netSavings - saved + Goals.paidSum(txs)) * 100) / 100, byCategory, topVendors, txs, expenses, income };
   },
 
   // The month before, up to the same day when the month asked about is still running.
@@ -728,7 +731,19 @@ const Budgets = {
 
 // ═══ 8. GOALS ════════════════════════════════════════════════════════
 const Goals = {
-  async getAll() { return DB.getAll('goals'); },
+  // What an expense was paid with lowers the place it came from. It is worked out from the entries each time,
+  // so editing, deleting, undoing or joining devices never leaves it wrong. The stored amount is without it.
+  async getAll() {
+    const list = await DB.getAll('goals'), spent = list.length ? (await DB.getAll('transactions')).filter(t => this.paid(t)) : [];
+    if (!spent.length) return list;
+    const own = new Map(list.map(g => [g, []]));
+    for (const t of spent) own.get(this.potOf(t, list))?.push(t);
+    return list.map(g => own.get(g).length ? { ...g, currentAmount: Math.round(((g.currentAmount || 0) - own.get(g).reduce((s, t) => s + t.amount, 0)) * 100) / 100, contributions: [...this.moves(g), ...own.get(g).map(t => ({ date: t.date, amount: -t.amount, tx: t.id, note: t.vendor || State.getCat(t.categoryId).name }))] } : g);
+  },
+  async get(id) { return (await this.getAll()).find(g => g.id === id); },
+  paid: t => t.type === 'expense' && !!t.paidFrom,
+  potOf: (t, list) => list.find(g => g.createdAt && g.createdAt === t.paidFrom.at) || list.find(g => g.name === t.paidFrom.name),
+  paidSum(txs) { return Math.round(txs.filter(t => this.paid(t)).reduce((s, t) => s + t.amount, 0) * 100) / 100; },
 
   async add(data) {
     return DB.put('goals', { ...data, createdAt: new Date().toISOString() });
@@ -757,6 +772,7 @@ const Goals = {
     return { was: g, undo: async () => { const now = await DB.get('goals', id); if (now) await this._move(now, gone.amount, [...this.moves(now).slice(0, index), gone, ...this.moves(now).slice(index)]); } };
   },
 
+  before(g) { return Math.round(((g.currentAmount || 0) - this.moves(g).reduce((s, m) => s + m.amount, 0)) * 100) / 100; },
   moves(g) { return Array.isArray(g.contributions) ? g.contributions : []; },
 
   async _move(g, by, contributions) {
@@ -764,6 +780,11 @@ const Goals = {
     await DB.put('goals', { ...g, currentAmount, contributions, completedAt: this._reached(g, currentAmount) });
   },
   _reached(g, now) { return g.targetAmount > 0 && now >= g.targetAmount ? g.completedAt || new Date().toISOString() : null; },
+
+  // What went from the money that came in to savings between two days, less what came back. What was there before is not a move, and what an expense took is in the expense.
+  fromIncome(list, from, to) {
+    return Math.round(list.flatMap(g => this.moves(g)).filter(m => !m.tx && m.date >= from && m.date <= to).reduce((s, m) => s + (Number(m.amount) || 0), 0) * 100) / 100;
+  },
 
   // In all, this month's moves, and how it grew. What was there from the start counts from the day it was added.
   overview(list) {
@@ -861,8 +882,8 @@ const Analytics = {
     for (let i = months - 1; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const m = d.getMonth() + 1, y = d.getFullYear();
-      const { totalExpense, totalIncome, netSavings, savingsRate } = await Transactions.getSummary(m, y);
-      result.push({ month: m, year: y, label: d.toLocaleDateString('en-US',{month:'short'}), income: totalIncome, expense: totalExpense, net: netSavings, savingsRate });
+      const { totalExpense, totalIncome, netSavings, savingsRate, saved, left } = await Transactions.getSummary(m, y);
+      result.push({ month: m, year: y, label: d.toLocaleDateString('en-US',{month:'short'}), income: totalIncome, expense: totalExpense, net: netSavings, savingsRate, saved, left });
     }
     return result;
   },
@@ -1334,8 +1355,8 @@ const QuickEntry = {
         : { title: `${Utils.fmt(list.reduce((s, x) => s + x.entry.amount, 0))} ${say}`, note: list.slice(0, 6).map(x => `${name(x)} ${Utils.fmt(x.entry.amount)}, ${Utils.fmtDate(x.date, 'short')}`).join(' · ') + (list.length > 6 ? ` · ${list.length - 6} more` : '') };
     }
     if (/^(?:what(?:['’]?s| is)? |how much is |show )?(?:my |the )?(?:current )?balance$|^how much (?:money )?do i have(?: left)?$/i.test(q)) {
-      const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.totalIncome - s.totalExpense, pots = Goals.overview(await Goals.getAll()).total;
-      return { title: net >= 0 ? `${Utils.fmt(net)} left of this month's money` : `${Utils.fmt(-net)} more out than in this month`, note: `${Utils.fmt(s.totalIncome)} came in, ${Utils.fmt(s.totalExpense)} went out.${pots ? ` ${Utils.fmt(pots)} in savings.` : ''}` };
+      const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.left, pots = Goals.overview(await Goals.getAll()).total;
+      return { title: net >= 0 ? `${Utils.fmt(net)} left of this month's money` : `${Utils.fmt(-net)} more out than in this month`, note: `${Utils.fmt(s.totalIncome)} came in, ${Utils.fmt(s.totalExpense)} went out${s.saved > 0 ? `, ${Utils.fmt(s.saved)} went to savings` : s.saved < 0 ? `, ${Utils.fmt(-s.saved)} came from savings` : ''}.${pots ? ` ${Utils.fmt(pots)} in savings.` : ''}` };
     }
     if (/^(?:(?:what(?:['’]?s| is| are)|show|list|how many) ?)?(?:all )?(?:my |the )?(?:subscriptions?|(?:repeating|recurring|monthly|fixed) (?:bills?|payments?|expenses?|costs?))(?: do i have| am i paying(?: for)?)?$|^what (?:repeats|am i (?:subscribed to|paying for every month))$/i.test(q)) {
       const per = { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, yearly: 1 / 12 }, going = Repeat.series(await Transactions.getAll(), State.getSetting('repeats', {})).map(s => s.latest).filter(t => t.type === 'expense').sort((a, b) => b.amount * per[b.recurringInterval] - a.amount * per[a.recurringInterval]), every = { weekly: ' a week', biweekly: ' every 2 weeks', monthly: '', yearly: ' a year' };
@@ -1410,7 +1431,7 @@ const QuickEntry = {
     const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear(), ov = await Budgets.getOverallProgress(m, y);
     const a = told || (saved?.total ? { title: `${Utils.fmt(saved.total)} saved in all`, note: (await Goals.getAll()).map(g => `${g.name} ${Utils.fmt(g.currentAmount || 0)}`).join(', '), go: 'goals' } : Ask.answer(q, {
       all: await Transactions.getAll(), categories: State.categories.filter(c => c.id !== 18), sort: Sorter.byWord, today, money: n => Utils.fmt(n), day: d => Utils.fmtDate(d, 'short'), ago: d => Utils.fmtRelative(d),
-      budgets: await Budgets.getForMonth(m, y), plan: ov.set ? { budget: ov.budgeted, left: ov.budgeted - ov.spent, due: ov.due, days: Utils.daysInMonth(m, y) - now.getDate() + 1 } : null,
+      saved: Goals.fromIncome(await Goals.getAll(), `${today.slice(0, 7)}-01`, today) - Goals.paidSum(await Transactions.getByDateRange(`${today.slice(0, 7)}-01`, today)), budgets: await Budgets.getForMonth(m, y), plan: ov.set ? { budget: ov.budgeted, left: ov.budgeted - ov.spent, due: ov.due, days: Utils.daysInMonth(m, y) - now.getDate() + 1 } : null,
     }));
     if (a.none && q?.loose) return false;
     const box = document.getElementById('quick-answer'), close = () => { box.classList.add('hidden'); box.innerHTML = ''; };
@@ -1447,7 +1468,7 @@ const QuickEntry = {
     if (move && !move.start && pots.length) {
       const pot = move.pot ? pots.find(g => g.name === move.pot) : pots.length === 1 ? pots[0] : null;
       if (!pot || (move.way < 0 && move.amount > (pot.currentAmount || 0))) { pot ? Views.Goals._openContribute(pot.id, move.way, move.amount, move.note) : Views.Goals.move(move.way, move.amount, move.note); return 0; }
-      const done = await Goals.addContribution(pot.id, move.amount * move.way, move.note), now = await DB.get('goals', pot.id);
+      const done = await Goals.addContribution(pot.id, move.amount * move.way, move.note), now = await Goals.get(pot.id);
       if (move.way > 0) Fun.flip();
       Views.Goals._undo(`${Utils.fmt(move.amount)} ${move.way > 0 ? 'put in' : 'taken out of'} ${pot.name}. ${Utils.fmt(now.currentAmount)} in it now`, done?.undo, 'success', 7000);
       await Views.Goals._after();
@@ -1474,6 +1495,8 @@ const QuickEntry = {
     }
     if (await this.mend(text)) return 0;
     // "Dinner 48 split with sam": your part is spent, and sam owes you the rest.
+    const from = Sorter.source(text, pots.map(g => g.name));   // "car repair 400 from emergency fund"
+    if (from) text = from.text;
     const split = Sorter.split(text, Utils.today());
     const all = await Transactions.getAll(), several = (split ? [split.text] : Sorter.lines(text, Utils.today())).map(l => this.parse(l, all)), parsed = several[0];
     if (split && parsed) { parsed.amount = split.mine; parsed.recurring = false; parsed.notes = `Your part of ${Utils.fmt(split.total)}, split ${split.ways} ways${split.names.length ? ` with ${split.names.join(' and ')}` : ''}`; }
@@ -1483,6 +1506,8 @@ const QuickEntry = {
     // A bill that already comes back by itself must not come back twice.
     const going = several.some(e => e.recurring) ? Repeat.series(all, State.getSetting('repeats', {})) : [], twice = e => e.recurring && going.some(s => s.latest.type === e.type && s.latest.amount === e.amount && s.latest.vendor.trim().toLowerCase() === e.vendor.toLowerCase());
     const known = several.filter(twice); known.forEach(e => { e.recurring = false; e.recurringInterval = null; });
+    const pot = from && pots.find(g => g.name === from.pot), cost = several.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0), enough = pot && cost <= (pot.currentAmount || 0);
+    if (enough) for (const e of several) if (e.type === 'expense') e.paidFrom = { at: pot.createdAt, name: pot.name };
     const ids = [];
     for (const e of several) ids.push(await Transactions.add(e));
     const shares = [];
@@ -1492,7 +1517,8 @@ const QuickEntry = {
     const id = ids[0], cat = State.getCat(parsed.categoryId), confirm = document.getElementById('quick-entry-confirm'), today = Utils.today(), day = d => d === today ? '' : d > today ? `, due ${Utils.fmtDate(d, 'short')}` : ` for ${Utils.fmtDate(d, 'short')}`;
     const words = several.length > 1 ? `Added ${several.length}: ${several.map(e => `${Utils.esc(e.vendor || State.getCat(e.categoryId).name)} ${Utils.fmt(e.amount)}`).join(', ')}${day(parsed.date)}`
       : `Added ${parsed.vendor ? `${Utils.esc(parsed.vendor)}, ` : ''}${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${day(parsed.date)}${known.length ? '. It already repeats, so this is one more payment' : parsed.recurring ? `. Repeats ${{ weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month', yearly: 'every year' }[parsed.recurringInterval]}` : ''}${split ? `. Your part of ${Utils.fmt(split.total)}${split.names.length ? `, and ${Utils.esc(split.names.join(' and '))} ${split.names.length > 1 ? 'each owe' : 'owes'} you ${Utils.fmt(split.each)}` : ''}` : ''}`;
-    confirm.innerHTML = `${Icon('circle-check')} <span>${words}</span> ${several.length > 1 ? '' : `<button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`}<button type="button" class="quick-edit" data-undo>Undo</button>`;
+    const source = !from || !cost ? '' : enough ? `. Paid from ${Utils.esc(pot.name)}` : pot ? `. ${Utils.esc(pot.name)} has only ${Utils.fmt(pot.currentAmount || 0)}, so it came out of this month’s money` : '. Tap Edit to pick which savings paid for it';
+    confirm.innerHTML = `${Icon('circle-check')} <span>${words}${source}</span> ${several.length > 1 ? '' : `<button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`}<button type="button" class="quick-edit" data-undo>Undo</button>`;
     confirm.querySelector('[data-undo]').onclick = () => { confirm.classList.remove('show'); this.take(ids); if (shares.length) State.setSetting('owed', Debts.rows().filter(r => !shares.includes(r.id))).then(() => Debts.show()); };
     confirm.classList.add('show');
     clearTimeout(this._hide);
@@ -2073,10 +2099,11 @@ const Views = {
         const ws = await Transactions.getWeeklySummary(0);
         summary = {
           totalIncome: ws.income, totalExpense: ws.spent,
-          netSavings: ws.net,
+          netSavings: ws.net, saved: 0, paid: 0, left: ws.net,
           savingsRate: ws.income > 0 ? (ws.net / ws.income) * 100 : 0,
           byCategory: {}, topVendors: [],
         };
+        summary.saved = Goals.fromIncome(await Goals.getAll(), ws.start, ws.end); summary.paid = Goals.paidSum(await Transactions.getByDateRange(ws.start, ws.end)); summary.left = Math.round((ws.net - summary.saved + summary.paid) * 100) / 100;
         const start = new Date(ws.start + 'T00:00:00'), end = new Date(ws.end + 'T00:00:00');
         label = `${start.toLocaleDateString('en-US',{month:'short',day:'numeric'})} – ${end.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;
         const txs = await Transactions.getByDateRange(ws.start, ws.end);
@@ -2092,7 +2119,7 @@ const Views = {
         document.getElementById('weekly-summary-card').classList.add('hidden');
       }
 
-      const { totalExpense, totalIncome, netSavings, savingsRate } = summary;
+      const { totalExpense, totalIncome, netSavings, savingsRate, saved, left } = summary;
       // These badges are computed from existing records. No new data, history or spending incentives.
       const [monthRecords, monthBudgets, savingsGoals] = await Promise.all([
         Transactions.getByDateRange(`${y}-${String(m).padStart(2,'0')}-01`, `${y}-${String(m).padStart(2,'0')}-${new Date(y,m,0).getDate()}`),
@@ -2127,9 +2154,9 @@ const Views = {
       Viz.count('stat-income', `in-${m}-${y}`, totalIncome, Utils.money);
       Viz.count('stat-expense', `out-${m}-${y}`, totalExpense, Utils.money);
       const noIncome = !(totalIncome > 0);
-      document.getElementById('stat-savings').textContent = noIncome ? '—' : `${netSavings < 0 ? '−' : ''}${Utils.fmt(netSavings)}`;
-      document.getElementById('stat-savings').className   = `stat-value ${noIncome ? '' : netSavings >= 0 ? 'savings' : 'negative'}`;
-      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : `${Math.max(0,savingsRate).toFixed(0)}% kept`;
+      document.getElementById('stat-savings').textContent = noIncome ? '—' : `${left < 0 ? '−' : ''}${Utils.fmt(Math.abs(left))}`;
+      document.getElementById('stat-savings').className   = `stat-value ${noIncome ? '' : left >= 0 ? 'savings' : 'negative'}`;
+      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : saved > 0 ? `${Utils.fmt(saved)} went to savings` : saved < 0 ? `${Utils.fmt(-saved)} came from savings` : `${Math.max(0,savingsRate).toFixed(0)}% kept`;
 
       // Hero: what is left of the plan, or the month's net when there is no plan
       await this._renderHero(period, m, y, summary);
@@ -2202,7 +2229,7 @@ const Views = {
       const compWrap = document.getElementById('comparison-table-wrap');
       const curYM = `${y}-${String(m).padStart(2,'0')}`;
       compWrap.innerHTML = trendData.length ? `<table class="comparison-table">
-        <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th><th>Rate</th></tr></thead>
+        <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Kept</th><th>Rate</th></tr></thead>
         <tbody>${trendData.map(t=>{
           const ym=`${t.year}-${String(t.month).padStart(2,'0')}`;
           const isCur = ym===curYM;
@@ -2237,7 +2264,7 @@ const Views = {
       box.classList.toggle('hidden', !show);
       if (!show) return;
       const net = s.totalIncome - s.totalExpense, seen = () => { box.classList.add('hidden'); return State.setSetting('monthSeen', key); };
-      box.innerHTML = `<div><b>${name} is done</b><span>${!s.totalIncome ? `You spent ${Utils.fmt(s.totalExpense)}` : net >= 0 ? `You kept ${Utils.fmt(net)} of ${Utils.fmt(s.totalIncome)}` : `You spent ${Utils.fmt(-net)} more than came in`}</span></div><button type="button" class="btn btn-secondary btn-sm" data-look>Look back</button><button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
+      box.innerHTML = `<div><b>${name} is done</b><span>${!s.totalIncome ? `You spent ${Utils.fmt(s.totalExpense)}` : net >= 0 ? `You kept ${Utils.fmt(net)} of ${Utils.fmt(s.totalIncome)}${s.saved > 0 ? `, ${Utils.fmt(s.saved)} of it in savings` : ''}` : `You spent ${Utils.fmt(-net)} more than came in`}</span></div><button type="button" class="btn btn-secondary btn-sm" data-look>Look back</button><button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
       box.querySelector('[data-look]').onclick = () => { seen(); Fun.story.open(d.getMonth() + 1, d.getFullYear()); };
       box.querySelector('[data-shut]').onclick = seen;
     },
@@ -2381,11 +2408,11 @@ const Views = {
         }
       } else {
         // Without any income entered, what was earned is not known, so nothing was overspent.
-        const unknown = !(summary.totalIncome > 0) && summary.totalExpense > 0, net = unknown ? summary.totalExpense : summary.netSavings;
-        $('hero-label').textContent = unknown ? (isCurrent ? 'Spent so far' : 'Spent') : net >= 0 ? (isCurrent ? 'Left so far this month' : 'Left over') : 'Spent more than earned';
+        const unknown = !(summary.totalIncome > 0) && summary.totalExpense > 0, net = unknown ? summary.totalExpense : summary.left, { saved, paid } = summary;
+        $('hero-label').textContent = unknown ? (isCurrent ? 'Spent so far' : 'Spent') : net >= 0 ? (isCurrent ? 'Left so far this month' : 'Left over') : saved > 0 ? 'Spent and saved more than came in' : 'Spent more than earned';
         Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
-        $('hero-meta').textContent = unknown ? 'No income added for this month yet' : `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
+        $('hero-meta').textContent = unknown ? 'No income added for this month yet' : `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense - paid)} out${saved > 0 ? ` · ${Utils.fmt(saved)} to savings` : saved < 0 ? ` · ${Utils.fmt(-saved)} from savings` : ''}${paid > 0 ? ` · ${Utils.fmt(paid)} more paid from savings` : ''}`;
         if (unknown) this._mood('calm'); else this._mood(net >= 0 ? 'good' : 'over', summary.totalIncome > 0 ? net / summary.totalIncome : 0);
         foot.innerHTML = `<button class="btn btn-secondary btn-sm" onclick="App.navigate('budget')">${Icon('wallet')} Set a monthly budget</button><span class="muted">to see what's left to spend each day</span>`;
       }
@@ -2485,7 +2512,7 @@ const Views = {
         return `<tr class="tx-row" data-action="edit" data-id="${t.id}">
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
           <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor || cat.name)}</span>${t.vendor ? '' : ' <small class="no-name">Add a name</small>'}${receipt}</td>
-          <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span>${Utils.isRefund(t) ? ' <span class="tag">Refund</span>' : ''}</td>
+          <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span>${Utils.isRefund(t) ? ' <span class="tag">Refund</span>' : ''}${Goals.paid(t) ? ` <span class="tag">From ${Utils.esc(t.paidFrom.name)}</span>` : ''}</td>
           <td class="amount-cell ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
           <td>${t.needsWants?`<span class="badge badge-${t.needsWants}">${t.needsWants}</span>`:''} ${t.recurring?`<span class="badge badge-recurring" title="Recurring">${Icon('repeat')}</span>`:''} ${tags}</td>
@@ -2511,7 +2538,7 @@ const Views = {
           <div class="tx-card-icon" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
             <div class="tx-card-vendor">${Utils.esc(t.vendor||cat.name)}</div>
-            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.isRefund(t) ? 'Refund · ' : ''}${t.vendor ? Utils.esc(cat.name) : '<span class="no-name">Add a name</span>'}</div>
+            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.isRefund(t) ? 'Refund · ' : ''}${t.vendor ? Utils.esc(cat.name) : '<span class="no-name">Add a name</span>'}${Goals.paid(t) ? ` · from ${Utils.esc(t.paidFrom.name)}` : ''}</div>
           </div>
           <div class="tx-card-amount ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</div>
           <button class="btn-icon" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
@@ -2646,6 +2673,7 @@ const Views = {
       document.getElementById('tx-vendor').placeholder = kind === 'income' ? 'Type a name, such as Salary' : 'Type a name, such as Lunch';
       document.getElementById('tx-vendor-label').textContent = kind === 'income' ? 'Where is it from?' : 'What was it?';
       this._names();
+      this._sourceShown();
     },
 
     // Names to tap: the ones used most lately, with what they cost last time, then common ones.
@@ -2702,6 +2730,7 @@ const Views = {
       if (tx?.recurring) Transactions.seriesOf(tx).then(s => { next.textContent = s ? `Next: ${Utils.fmtDate(s.next, 'short')}. Untick to stop it.` : 'Stopped. Untick and tick again to restart it.'; });
 
       this._categoriesFor(tx?.type === 'income', tx?.categoryId);
+      this._sources(tx);
       document.getElementById('tx-more').open = !!tx && !!(tx.subcategory || tx.notes || tx.tags?.length || tx.needsWants || tx.fixedVariable || tx.receiptData);
       document.getElementById('tx-payment').value = tx?.paymentMethod || 'card';
 
@@ -2733,6 +2762,20 @@ const Views = {
       if (!tx) document.getElementById('tx-amount').focus();
       else if (!tx.vendor) document.getElementById('tx-vendor').focus();
       else document.querySelector('#modal-tx-backdrop .modal-close').focus({ focusVisible: false });
+    },
+
+    // Where the money for it comes from: this month's, or a place with savings.
+    async _sources(tx) {
+      const sel = document.getElementById('tx-from'), at = tx?.paidFrom;
+      sel.innerHTML = '<option value="">This month’s income</option>'; this._pots = [];
+      const pots = this._pots = await Goals.getAll(), own = at && Goals.potOf(tx, pots);
+      sel.innerHTML += pots.map(g => `<option value="${g.id}">${Utils.esc(g.name)}, ${Utils.fmt(g.currentAmount || 0)}</option>`).join('') + (at && !own ? `<option value="gone">${Utils.esc(at.name)}</option>` : '');
+      sel.value = own ? String(own.id) : at ? 'gone' : '';
+      this._sourceShown();
+    },
+    _sourceShown() {
+      document.getElementById('tx-from-row').classList.toggle('hidden', this._kind === 'income' || document.getElementById('tx-from').options.length < 2);
+      document.getElementById('tx-from-label').textContent = this._kind === 'refund' ? 'Goes back to' : 'Paid from';
     },
 
     async save() {
@@ -2776,8 +2819,12 @@ const Views = {
         receiptData,
       };
 
-      // A category left as it was guessed is still a guess; one that was picked is remembered.
       const was = State.editingTxId ? await DB.get('transactions', State.editingTxId) : null;
+      const from = type === 'expense' ? document.getElementById('tx-from').value : '', pot = (this._pots || []).find(g => String(g.id) === from);
+      data.paidFrom = from === 'gone' ? was?.paidFrom : pot ? { at: pot.createdAt, name: pot.name } : null;
+      const room = pot && (pot.currentAmount || 0) + (was && Goals.paid(was) && Goals.potOf(was, [pot]) ? was.amount : 0);
+      if (pot && !refund && amount > room) { UI.toast(`There is ${Utils.fmt(Math.max(0, room))} in ${pot.name}`, 'warning'); return; }
+      // A category left as it was guessed is still a guess; one that was picked is remembered.
       const moved = !!was && was.categoryId !== data.categoryId;
       if (!was ? this._picked || !data.vendor.trim() : moved) data.catBy = 'you';
       else if (!was) data.catBy = 'guess';
@@ -2966,7 +3013,7 @@ const Views = {
       const trend = await Analytics.getMonthlyTrend(6);
       const labels = trend.map(t => t.label), titles = trend.map(t => `${t.label} ${t.year}`);
       Views.Dashboard._trend('chart-income-expense', 'trend', trend);
-      Viz.columns('chart-net-savings', { key: 'net', name: 'Left over by month', labels, titles, fmt: v => (v < 0 ? '−' : '') + Utils.fmt(v), series: [{ name: 'Left over', tone: v => v < 0 ? 'short' : 'kept', values: trend.map(t => t.net) }] });
+      Viz.columns('chart-net-savings', { key: 'net', name: 'Left over by month', labels, titles, fmt: v => (v < 0 ? '−' : '') + Utils.fmt(v), series: [{ name: 'Left over', tone: v => v < 0 ? 'short' : 'kept', values: trend.map(t => t.left) }] });
       // A month with no income has no savings rate, so it is left out instead of shown as 0%.
       const rated = trend.filter(t => t.income > 0), rate = t => t.net / t.income * 100, pct = v => `${Math.round(v)}%`;
       if (rated.length > 1) Viz.line('chart-savings-rate', { key: 'rate', name: 'Share kept', labels: rated.map(t => t.label), titles: rated.map(t => `${t.label} ${t.year}`), values: rated.map(rate), fmt: pct, tick: pct, tone: 'kept' });
@@ -3076,15 +3123,16 @@ const Views = {
       document.getElementById('goal-monthly').value='';
       document.getElementById('goal-color').value='#5b9bd5';
       if (!id) Goals.getAll().then(all => { const c = ['#5b9bd5','#4caf7d','#f5a623','#b07cc6','#e0708a','#3fb5b5']; document.getElementById('goal-color').value = c[all.length % c.length]; });
+      document.getElementById('goal-now').value = '';
       if (start.name) document.getElementById('goal-name').value = start.name;
-      if (start.amount) document.getElementById('goal-current').value = start.amount;
+      if (start.amount) document.getElementById(start.start ? 'goal-current' : 'goal-now').value = start.amount;
       if (id) {
         DB.get('goals', id).then(g => {
           if (!g) return;
           document.getElementById('goal-name').value = g.name;
           document.getElementById('goal-target').value = g.targetAmount || '';
           document.getElementById('goal-more').open = g.targetAmount > 0;
-          document.getElementById('goal-current').value = g.currentAmount;
+          document.getElementById('goal-current').value = Math.max(0, Goals.before(g)) || '';
           document.getElementById('goal-deadline').value = g.deadline||'';
           document.getElementById('goal-monthly').value = g.monthlyContribution||'';
           document.getElementById('goal-color').value = g.color||'#5b9bd5';
@@ -3100,16 +3148,19 @@ const Views = {
       if (!name) { UI.toast('Give it a name, such as Bank savings','warning'); document.getElementById('goal-name').focus(); return; }
       const data = {
         name, targetAmount: target,
-        currentAmount: parseFloat(document.getElementById('goal-current').value)||0,
         deadline: document.getElementById('goal-deadline').value||null,
         monthlyContribution: parseFloat(document.getElementById('goal-monthly').value)||0,
         color: document.getElementById('goal-color').value||'#5b9bd5',
       };
-      if (target < 0 || data.currentAmount < 0 || data.monthlyContribution < 0) { UI.toast('Amounts cannot be below zero','warning'); return; }
+      const before = parseFloat(document.getElementById('goal-current').value) || 0, now = parseFloat(document.getElementById('goal-now').value) || 0;
+      if (target < 0 || before < 0 || now < 0 || data.monthlyContribution < 0) { UI.toast('Amounts cannot be below zero','warning'); return; }
       const old = State.editingGoalId && await DB.get('goals', State.editingGoalId);
+      // The two parts are kept apart: what was there before, and the moves since.
+      data.currentAmount = old && before === Math.max(0, Goals.before(old)) ? old.currentAmount || 0 : Math.max(0, Math.round((before + Goals.moves(old || {}).reduce((s, m) => s + m.amount, 0)) * 100) / 100);
       data.completedAt = Goals._reached({ ...old, ...data, completedAt: old?.completedAt }, data.currentAmount);
-      if (State.editingGoalId) await Goals.update(State.editingGoalId, data);
-      else await Goals.add(data);
+      let id = State.editingGoalId;
+      if (id) await Goals.update(id, data); else id = await Goals.add(data);
+      if (now) await Goals.addContribution(id, now);
       UI.closeModal('goal'); UI.toast(State.editingGoalId ? 'Saved' : `${name} added`,'success');
       await this._after();
     },
@@ -3133,7 +3184,7 @@ const Views = {
 
     async _way(way) {
       this._sign = way;
-      const g = await DB.get('goals', State.contributeGoalId), $ = id => document.getElementById(id);
+      const g = await Goals.get(State.contributeGoalId), $ = id => document.getElementById(id);
       if (!g) return;
       const have = g.currentAmount || 0, left = g.targetAmount > 0 ? Math.round((g.targetAmount - have) * 100) / 100 : 0, most = way > 0 ? left : have;
       $('contribute-title').textContent = `${g.name}, ${Utils.fmt(have)}`;
@@ -3142,13 +3193,15 @@ const Views = {
       $('contribute-out').classList.toggle('active-expense', way < 0); $('contribute-out').setAttribute('aria-pressed', way < 0);
       $('contribute-out').disabled = !(have > 0);
       if (way < 0 && !(have > 0)) return this._way(1);
+      $('contribute-hint').textContent = way > 0 ? 'It comes out of this month’s income.' : 'It goes back to this month’s money. For something you bought, add the expense and choose what it was paid from.';
       $('btn-contribute-save').textContent = way > 0 ? 'Put in' : 'Take out';
       $('contribute-quick').innerHTML = [5, 10, 25, 50, 100].filter(v => v < most || (way > 0 && !(g.targetAmount > 0))).slice(0, 4).map(v => `<button type="button" data-v="${v}">${Utils.fmt(v).replace('.00','')}</button>`).join('') + (most > 0 ? `<button type="button" data-v="${most}">${way > 0 ? 'The rest' : 'All of it'}, ${Utils.fmt(most)}</button>` : '');
       $('contribute-quick').onclick = e => { const b = e.target.closest('button'); if (b) $('contribute-amount').value = b.dataset.v; };
-      const moves = Goals.moves(g).map((m, i) => ({ ...m, i })).reverse();
-      $('contribute-past').innerHTML = moves.length ? `<div class="form-label">So far</div><ul>${moves.slice(0, 30).map(m => `<li><span>${Utils.fmtDate(m.date)}${m.note ? ` · ${Utils.esc(m.note)}` : ''}</span><b class="${m.amount > 0 ? 'in' : ''}">${m.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(m.amount))}</b><button type="button" class="btn-icon" data-i="${m.i}" aria-label="Remove ${Utils.fmt(Math.abs(m.amount))} of ${Utils.fmtDate(m.date)}">${Icon('x')}</button></li>`).join('')}</ul>` : '';
+      const moves = Goals.moves(g).map((m, i) => ({ ...m, i })).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i);
+      $('contribute-past').innerHTML = moves.length ? `<div class="form-label">So far</div><ul>${moves.slice(0, 30).map(m => `<li><span>${Utils.fmtDate(m.date)}${m.note ? ` · ${Utils.esc(m.note)}` : ''}</span><b class="${m.amount > 0 ? 'in' : ''}">${m.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(m.amount))}</b>${m.tx ? `<button type="button" class="btn-icon" data-tx="${m.tx}" aria-label="Open ${Utils.esc(m.note)}">${Icon('pencil')}</button>` : `<button type="button" class="btn-icon" data-i="${m.i}" aria-label="Remove ${Utils.fmt(Math.abs(m.amount))} of ${Utils.fmtDate(m.date)}">${Icon('x')}</button>`}</li>`).join('')}</ul>` : '';
       $('contribute-past').onclick = async e => {
         const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.tx) { UI.closeModal('contribute'); Views.Transactions.openEdit(Number(b.dataset.tx)); return; }
         const done = await Goals.dropContribution(g.id, Number(b.dataset.i));
         this._undo('Taken off the list', done?.undo); await this._way(this._sign); await this._after();
       };
@@ -3160,10 +3213,10 @@ const Views = {
     },
 
     async saveContribution() {
-      const amt = parseFloat(document.getElementById('contribute-amount').value), id = State.contributeGoalId, before = await DB.get('goals', id);
+      const amt = parseFloat(document.getElementById('contribute-amount').value), id = State.contributeGoalId, before = await Goals.get(id);
       if (!amt || amt <= 0) { UI.toast('Enter a valid amount','warning'); return; }
       if (this._sign < 0 && amt > (before?.currentAmount || 0)) { UI.toast(`There is ${Utils.fmt(before?.currentAmount || 0)} in it`, 'warning'); return; }
-      const done = await Goals.addContribution(id, amt * this._sign, document.getElementById('contribute-note').value), was = done?.was || {}, g = await DB.get('goals', id), full = g && g.targetAmount > 0 && this._sign > 0 && g.currentAmount >= g.targetAmount && !(was.currentAmount >= was.targetAmount);
+      const done = await Goals.addContribution(id, amt * this._sign, document.getElementById('contribute-note').value), was = before || {}, g = await Goals.get(id), full = g && g.targetAmount > 0 && this._sign > 0 && g.currentAmount >= g.targetAmount && !(was.currentAmount >= was.targetAmount);
       UI.closeModal('contribute');
       this._undo(full ? `${g.name} is full. You did it!` : `${Utils.fmt(amt)} ${this._sign > 0 ? 'put in' : 'taken out of'} ${g?.name || 'savings'}. ${Utils.fmt(g?.currentAmount || 0)} in it now`, done?.undo, 'success', full ? 7000 : 5000);
       if (full) { Fun.rain(); Rank.chime(3); } else if (this._sign > 0) Fun.flip();

@@ -77,7 +77,7 @@ const Ask = (() => {
     if (q.kind === 'afford' || (q.kind === 'left' && !q.topic)) {
       if (!plan) {
         // No budget: what came in this month, less what went out, still says something.
-        const own = data.all.filter((t) => t.date >= `${today.slice(0, 7)}-01` && t.date <= today), into = own.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0), net = into - own.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+        const own = data.all.filter((t) => t.date >= `${today.slice(0, 7)}-01` && t.date <= today), into = own.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0), net = into - own.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0) - (data.saved || 0);
         if (into > 0) return q.kind === 'left' ? { title: net >= 0 ? `${money(net)} left of what came in this month` : `${money(-net)} more out than in this month`, note: 'With a monthly budget this can say how much a day.', go: 'budget' } : { title: net >= q.amount ? `Yes, ${money(net)} is left of what came in this month` : `That is more than what is left this month`, note: net >= q.amount ? `${money(net - q.amount)} would be left. Bills still to come are not counted.` : `${net > 0 ? `${money(net)} is left` : 'Nothing is left'} of what came in.`, go: 'budget' };
       }
       if (!plan) return { title: 'Set a monthly budget first', note: 'Then this can say what is left to spend.', go: 'budget' };
