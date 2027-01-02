@@ -1322,14 +1322,16 @@ const QuickEntry = {
 
   // "What bills are due", "when is rent due", "what's my balance".
   async about(text) {
-    const q = text.trim().replace(/[?!.]+$/, '').replace(/^(?:(?:show|list) )?(?:my |the )?bills$/i, 'bills due'), due = q.match(/^(?:when(?:['’]?s| is| are)|what(?:['’]?s| is| are)?|which|any|my)?\s*(?:my |the )?(.*?)\s*(?:due|coming up|coming|upcoming)(?: next| soon| this month| this week)?$/i);
+    const q = text.trim().replace(/[?!.]+$/, '').replace(/^(what|when)s /i, "$1's ").replace(/^what (?:do|will) (?:i|we) have /i, 'what is ').replace(/^(?:what|which) (?:bills|payments) (?:do i have|have i got)(?= |$)/i, 'bills').replace(/^((?:what (?:is )?|my |the )?)bills (?:(?:for|in) )?(today|tomorrow|this week|next week|this month)$/i, 'bills due $2').replace(/^(?:(?:show|list) )?(?:my |the )?bills$/i, 'bills due'), due = q.match(/^(?:when(?:['’]?s| is| are)|what(?:['’]?s| is| are)?|which|any|my)?\s*(?:my |the )?(.*?)\s*(?:due|coming up|coming|upcoming)(?: next| soon| (today|tomorrow|this week|next week|this month))?$/i);
     if (due && (/^(?:when|what|which|any|my|bills?|upcoming)\b/i.test(q) || /bills?/i.test(q))) {
       const what = due[1].replace(/\b(?:bills?|payments?|things?|are|is|the|my|next)\b/gi, ' ').trim().toLowerCase(), next = Repeat.upcoming(await Transactions.getAll(), Utils.today(), 62, State.getSetting('repeats', {}));
       const mine = next.filter(x => x.entry.type === 'expense' && (!what || `${x.entry.vendor} ${State.getCat(x.entry.categoryId).name}`.toLowerCase().includes(what)));
-      const list = what ? mine.slice(0, 1) : mine.filter(x => x.date <= Utils.dateKey(new Date(Date.now() + 30 * 864e5))), name = x => x.entry.vendor || State.getCat(x.entry.categoryId).name;
-      if (!list.length) return { title: what ? `Nothing coming up for “${what}”` : 'No bills in the next 30 days', note: 'Write one as “rent 1200 every month on the 1st”.' };
+      const ahead = n => { const d = new Date(`${Utils.today()}T12:00`); d.setDate(d.getDate() + n); return Utils.dateKey(d); }, week = Utils.weekBounds(0), until = { today: [0, 0], tomorrow: [1, 1] }[due[2]?.toLowerCase()];
+      const [from, to, say] = until ? [ahead(until[0]), ahead(until[1]), due[2].toLowerCase()] : /this week/i.test(due[2]) ? [Utils.today(), week.end, 'this week'] : /next week/i.test(due[2]) ? [ahead(7 - Math.round((new Date(`${Utils.today()}T12:00`) - new Date(`${week.start}T12:00`)) / 864e5)), ahead(13 - Math.round((new Date(`${Utils.today()}T12:00`) - new Date(`${week.start}T12:00`)) / 864e5)), 'next week'] : /this month/i.test(due[2]) ? [Utils.today(), Utils.dateKey(new Date(Number(Utils.today().slice(0, 4)), Number(Utils.today().slice(5, 7)), 0, 12)), 'in the rest of this month'] : [Utils.today(), ahead(30), 'in the next 30 days'];
+      const list = what ? mine.slice(0, 1) : mine.filter(x => x.date >= from && x.date <= to), name = x => x.entry.vendor || State.getCat(x.entry.categoryId).name;
+      if (!list.length) return { title: what ? `Nothing coming up for “${what}”` : `No bills ${say}`, note: 'Write one as “rent 1200 every month on the 1st”.' };
       return what ? { title: `${name(list[0])} is due ${Utils.fmtDate(list[0].date, 'short')}`, note: `${Utils.fmt(list[0].entry.amount)}, in ${(n => `${n} day${n === 1 ? '' : 's'}`)(Math.round((new Date(`${list[0].date}T12:00`) - new Date(`${Utils.today()}T12:00`)) / 864e5))}` }
-        : { title: `${Utils.fmt(list.reduce((s, x) => s + x.entry.amount, 0))} in the next 30 days`, note: list.slice(0, 6).map(x => `${name(x)} ${Utils.fmt(x.entry.amount)}, ${Utils.fmtDate(x.date, 'short')}`).join(' · ') + (list.length > 6 ? ` · ${list.length - 6} more` : '') };
+        : { title: `${Utils.fmt(list.reduce((s, x) => s + x.entry.amount, 0))} ${say}`, note: list.slice(0, 6).map(x => `${name(x)} ${Utils.fmt(x.entry.amount)}, ${Utils.fmtDate(x.date, 'short')}`).join(' · ') + (list.length > 6 ? ` · ${list.length - 6} more` : '') };
     }
     if (/^(?:what(?:['’]?s| is)? |how much is |show )?(?:my |the )?(?:current )?balance$|^how much (?:money )?do i have(?: left)?$/i.test(q)) {
       const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.totalIncome - s.totalExpense, pots = Goals.overview(await Goals.getAll()).total;
@@ -1373,9 +1375,22 @@ const QuickEntry = {
     const all = (await Transactions.getAll()).sort((a, b) => (want ? b.date.localeCompare(a.date) : 0) || String(b.createdAt).localeCompare(String(a.createdAt)) || b.id - a.id);
     const past = want ? all.filter(t => t.date <= today) : all, close = t => said.was === undefined || t.amount === said.was;
     const named = want ? past.filter(t => inside(t.vendor, want)) : past, mine = named.length ? named : past.filter(t => inside(State.getCat(t.categoryId).name, want));
+    // One that is only planned yet can be meant as well.
+    if (!mine.length && want) mine.push(...all.filter(t => inside(t.vendor, want)));
     const t = mine.find(close) || (said.was === undefined ? null : mine[0]);
     if (!t) { UI.toast(want ? `No entry called “${said.what}”` : 'There is nothing to change yet', 'info'); return true; }
     if (said.do === 'delete') { await this.take([t.id]); return true; }
+    const name = t.vendor || State.getCat(t.categoryId).name, back = async () => { await DB.put('transactions', t); render(); };
+    if (said.do === 'move' || said.do === 'name') {
+      const cats = State.categories.filter(c => c.id !== 18), to = norm(said.to), cat = t.type === 'income' ? null : cats.find(c => norm(c.name) === to) || cats.find(c => to.split(' ').every(w => norm(c.name).split(' ').some(x => x === w || (w.length > 2 && x.startsWith(w.replace(/s$/, ''))))));
+      if (said.do === 'move' && !cat) { UI.toast(t.type === 'income' ? 'Income has no categories' : `No category called “${said.to}”. You can add one under Categories`, 'info'); return true; }
+      const isMove = cat && (said.do === 'move' || norm(cat.name) === to), fresh = said.to.replace(/^\p{Ll}/u, c => c.toUpperCase());
+      await Transactions.update(t.id, isMove ? { categoryId: cat.id, catBy: 'you' } : { vendor: fresh });
+      document.getElementById('quick-entry-confirm').classList.remove('show');
+      UI.toast(isMove ? `${name} is under ${cat.name} now, and will be next time` : `${name} is called ${fresh} now`, 'success', 8000, back);
+      render(); return true;
+    }
+    if (said.do === 'price') { UI.toast(`Write “${said.what} ${said.amount}” when you pay it, or “change ${said.what} to ${said.amount}” to fix the last one`, 'info', 8000); return true; }
     if (!(said.amount > 0)) return false;
     await Transactions.update(t.id, { amount: t.refund || t.amount < 0 ? -Math.abs(said.amount) : said.amount });
     document.getElementById('quick-entry-confirm').classList.remove('show');
@@ -1387,6 +1402,9 @@ const QuickEntry = {
   async ask(text) {
     const find = Sorter.fix(text);
     if (find?.do === 'find') text = `how much on ${find.what}${/\b(?:today|yesterday|week|month|year|last|in)\b/i.test(find.what) ? '' : ' this year'}`;
+    // "My week", "january summary": where the money went in it.
+    const sum = text.trim().replace(/[?!.]+$/, '').match(/^(?:show |how was )?(?:my |the )?(?:(this |last )?(week|month|year)|(weekly|monthly|yearly)|(today|yesterday)|(january|february|march|april|may|june|july|august|september|october|november|december))(?:['’]s)?(?: (?:summary|review|report|recap|spending|so far))?$/i);
+    if (sum && /\s|^(?:today|yesterday)$/i.test(text.trim())) text = sum[4] ? `what did i buy ${sum[4]}` : `where did my money go ${sum[5] ? `in ${sum[5]}` : `${sum[1] || 'this '}${sum[2] || { weekly: 'week', monthly: 'month', yearly: 'year' }[sum[3].toLowerCase()]}`}`;
     const told = await this.about(text), today = Utils.today(), saved = told ? null : /^(how much|what|whats|what's)\b(?!.*\b(spen[dt]|last|this)\b).*\bsav(ings|ed)\b/i.test(text) ? Goals.overview(await Goals.getAll()) : null, q = !told && !saved?.total && Ask.read(text, today, Utils.weekBounds(0).start);
     if (!q && !saved?.total && !told) return false;
     const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear(), ov = await Budgets.getOverallProgress(m, y);

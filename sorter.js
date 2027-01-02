@@ -21,7 +21,7 @@ const Sorter = (() => {
     [11, 'gym( membership)?|yoga|crossfit|pilates|fitness|workouts?|personal trainer|protein powder'],
     [12, 'hair ?cuts?|hair|barber|salon|braids|nails?|manicure|pedicure|spa|massage|shampoo|conditioner|deodorant|toothpaste|toothbrush|razors?|lotion|makeup|skin ?care|perfume|cologne|cosmetics?|lashes'],
     [7, 'temu|shein|ali ?express|dollar (tree|general)|five below|phone case|charger|headphones|earbuds|laptop|electronics|clothes|clothing|shoes?|sneakers|shirts?|t shirt|jeans|pants|dress|jacket|coat|hoodie|socks|underwear|furniture|ikea|home depot|lowes|ebay|etsy|best ?buy|mall|toys?|detergent|laundry|paper towels?|toilet paper|cleaning supplies|trash bags'],
-    [1, 'fast food|uber ?eats|door ?dash|grubhub|restaurants?|cafes?|lunch|dinner|breakfast|brunch|take ?out|pizzas?|sushi|burgers?|tacos?|burritos?|jollof|waakye|banku|kenkey|fufu|shawarma|sandwich(es)?|noodle bar|ramen|wings|boba|latte|cappuccino|espresso|ice cream|starbucks|chipotle|mcdonalds?|dominos?|kfc|subway|chick ?fil ?a|wendys|whataburger|taco bell|burger king|popeyes|panera|dunkin'],
+    [1, 'snack|chips|crisps|cookies?|candy|chocolates?|donuts?|doughnuts?|popcorn|smoothies?|milkshake|fries|fast food|uber ?eats|door ?dash|grubhub|restaurants?|cafes?|lunch|dinner|breakfast|brunch|take ?out|pizzas?|sushi|burgers?|tacos?|burritos?|jollof|waakye|banku|kenkey|fufu|shawarma|sandwich(es)?|noodle bar|ramen|wings|boba|latte|cappuccino|espresso|ice cream|starbucks|chipotle|mcdonalds?|dominos?|kfc|subway|chick ?fil ?a|wendys|whataburger|taco bell|burger king|popeyes|panera|dunkin'],
     [2, 'coffee (beans|grounds|pods)|bottled water|h e b'],
     [1, 'coffees?'],
     [9, 'gre|toefl|ielts|tuition|conference( registration)?|lab supplies|printing|text ?books?|books?|school( supplies)?|courses?|class(es)?|udemy|coursera|(exam|student|application) fees?'],
@@ -179,7 +179,11 @@ const Sorter = (() => {
     if (m) return { do: 'amount', what: name(m[1]), amount: num(m[3]), ...(m[2] ? { was: num(m[2]) } : {}) };
     m = text.match(new RegExp(`^(?:(?:no|nope|sorry|oops|actually|wait|i meant)[, ]+)+(?:(.+?) (?:was|is|should be|should have been) )?(?:actually )?${N}(?:,? not ${N})?$`, 'i')) || text.match(new RegExp(`^(.+?) (?:should be|should have been|was actually|is actually) ${N}(?:,? not ${N})?$`, 'i')) || text.match(new RegExp(`^(.+?) (?:was|is|cost) ${N},? not ${N}$`, 'i'));
     if (m) return { do: 'amount', what: name(m[1] || ''), amount: num(m[2]), ...(m[3] ? { was: num(m[3]) } : {}) };
+    // "Rent is now 950" is about what it costs, and nothing was paid by saying so.
+    if ((m = text.match(new RegExp(`^(.+?) (?:is now|is going to be|will be|went up to|went down to|goes up to|increased to|now costs) ${N}(?: (?:a|per|every) (?:month|week|year))?$`, 'i')))) return { do: 'price', what: name(m[1]), amount: num(m[2]) };
     if (/\d/.test(text)) return null;
+    if ((m = text.match(/^(?:move|recategori[sz]e|file|put|switch|change) (.+?) (?:to|in|into|under|as) (?:the |my )?(.+?)(?: category)?$/i))) return { do: /^change/i.test(text) ? 'name' : 'move', what: name(m[1]), to: m[2] };
+    if ((m = text.match(/^rename (.+?) (?:to|as) (.+)$/i))) return { do: 'name', what: name(m[1]), to: m[2] };
     if ((m = text.match(/^(?:delete|remove|erase|get rid of) (.+)$/i))) return { do: 'delete', what: name(m[1]) };
     if ((m = text.match(/^(?:i )?(?:just )?(?:cancel(?:l?ed)?|stop(?:ped)?|unsubscribed?(?: from)?|ended)(?: paying(?: for)?)? (.+)$/i) || text.match(/^(.+?) (?:is |was |got )?(?:cancell?ed|stopped|has ended)$/i))) return { do: 'stop', what: name(m[1]) };
     if ((m = text.match(/^(?:search|find|look for|look up|show|show me|list)(?: for)?(?: all)? (?:my )?(.+)$/i))) return { do: 'find', what: m[1].replace(/^(?:me|all|my) /i, '') };
@@ -195,6 +199,7 @@ const Sorter = (() => {
     const tags = [], income = !refund && moneyIn(text.trim()) && !(/\btax(es)?\b/i.test(text) && !/refund/i.test(text));
     const take = (re, use) => { if (date) return; const m = text.match(re); const found = m && use(m); if (found) { date = found; text = text.replace(m[0], ' '); } };
     text = text.replace(/ #([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)(?= )/gu, (_, tag) => { tags.push(tag); return ''; });
+    take(/ (\d{1,2}|an?|one|two|three|four|five|six) (day|week)s? ago(?= )/i, (m) => back(today, (+m[1] || { two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()] || 1) * (/week/i.test(m[2]) ? 7 : 1)));
     take(/ (?:the )?day before yesterday(?= )/i, () => back(today, 2)); take(/ (?:yesterday|last night)(?= )/i, () => back(today, 1)); take(/ (?:today|tonight)(?= )/i, () => today);
     take(/ (?:on )?(\d{4})-(\d{1,2})-(\d{1,2})(?= )/, (m) => dayOf(+m[2], +m[3], today, +m[1]));
     take(/ (on )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?= )/i, (m) => (!m[1] && !m[4] && /^(1\/2|1\/3|2\/3|1\/4|3\/4)$/.test(`${m[2]}/${m[3]}`) ? null : dayOf(+m[2], +m[3], today, m[4] ? +m[4] + (m[4].length < 3 ? 2000 : 0) : 0)));

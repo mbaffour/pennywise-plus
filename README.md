@@ -30,7 +30,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Savings goals** — put money in, take it out, see every move, and read what a month it takes to get there in time
 - **Auto-categorization rules** — merchants auto-match to categories
 - **Sorts what you type** — "25 haircut" goes to Personal Care. Your own rules come first, then what you chose last time, then your category names, then a built-in list. It reads "2 pizzas 24", "gas 40 yesterday", "groceries 60 on 12/28" and "20 refund" too
-- **Says what you mean** — “rent 1200 every month”, “groceries 82.40 and gas 35”, “groceries budget 400”, “put 100 in savings”. Fix things the same way: “change lunch to 15”, “no that was 45”, “delete lunch”, “cancel netflix”, “undo”. Everything can be undone
+- **Says what you mean** — “rent 1200 every month”, “groceries 82.40 and gas 35”, “groceries budget 400”, “put 100 in savings”. Fix things the same way: “change lunch to 15”, “no that was 45”, “delete lunch”, “rename coffee to latte”, “move chips to groceries”, “cancel netflix”, “undo”. Everything can be undone
 - **Who owes who** — “sam owes me 20 for lunch”, “i owe ama 15”, “sam paid me back”. Kept apart, so it never counts as spending or income
 - **Shared bills** — “dinner 48 split with sam” counts your half, and Sam owes you the other. “Split pizza 40 with 3 people” counts your part
 - **Sums and dates as you say them** — “haircut 30 + 6 tip”, “coffee 4.50 x2”, “rent 900 on the 1st”, “twenty dollars on lunch”
