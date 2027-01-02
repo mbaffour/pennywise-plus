@@ -11,4 +11,5 @@ const cases = {
 };
 assert.deepEqual(Object.entries(cases).filter(([t, w]) => say(t) !== w).map(([t, w]) => `${t}: got "${say(t)}", want "${w}"`), []);
 assert.equal(say('save 20', ['Savings', 'Trip']), 'in 20 Savings');
+assert.deepEqual(['put 200 in emergency fund', 'take 50 from vacation savings', 'put 100 in index fund', 'put 40 gas in car'].map((t) => Sorter.saving(t, [])?.fresh ?? null), ['Emergency fund', 'Vacation savings', null, null]);
 console.log(`ok ${Object.keys(cases).length} sentences about savings`);

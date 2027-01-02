@@ -15,21 +15,21 @@ const Sorter = (() => {
     [17, '(dog|cat|pet|puppy|kitten)s? ?(food|treats?|toys?|litter|bed|sitter|walker|groom\\w*|insurance|supplies)|vet|veterinar\\w+|kitty litter|business cards?'],
     [15, '(student|car|auto|personal|home|payday)? ?loans?( payment)?|credit card( payment| bill)?|debt'],
     [14, 'savings?|roth|ira|401k|invest(ing|ments?)?|emergency fund'],
-    [16, 'gifts?|gift cards?|presents?|donations?|charity|tithes?|offering|bouquet|flowers'],
-    [8, '(gas|light|water|power|energy|electric|electricity|heating|phone|cell|trash|sewer|internet|cable) (bill|company|co)|phone plan|electric|electricity|internet|wifi|broadband|utility|utilities|sewer|comcast|xfinity|verizon|t ?mobile|at t|atandt|atnt|centerpoint'],
+    [16, 'church|donated|remittance|western union|sent to (my )?(mom|mum|dad|mama|papa|sister|brother|parents)|gifts?|gift cards?|presents?|donations?|charity|tithes?|offering|bouquet|flowers'],
+    [8, 'airtime|data bundles?|(gas|light|water|power|energy|electric|electricity|heating|phone|cell|trash|sewer|internet|cable) (bill|company|co)|phone plan|electric|electricity|internet|wifi|broadband|utility|utilities|sewer|comcast|xfinity|verizon|t ?mobile|at t|atandt|atnt|centerpoint'],
     [10, 'flights?|airfare|airlines?|plane( tickets?)?|hotels?|motels?|airbnb|hostel|rental car|car rental|rent a car|luggage|passport|cruise|vacation|disney(land| world)'],
     [11, 'gym( membership)?|yoga|crossfit|pilates|fitness|workouts?|personal trainer|protein powder'],
     [12, 'hair ?cuts?|hair|barber|salon|braids|nails?|manicure|pedicure|spa|massage|shampoo|conditioner|deodorant|toothpaste|toothbrush|razors?|lotion|makeup|skin ?care|perfume|cologne|cosmetics?|lashes'],
-    [7, 'phone case|charger|headphones|earbuds|laptop|electronics|clothes|clothing|shoes?|sneakers|shirts?|t shirt|jeans|pants|dress|jacket|coat|hoodie|socks|underwear|furniture|ikea|home depot|lowes|ebay|etsy|best ?buy|mall|toys?|detergent|laundry|paper towels?|toilet paper|cleaning supplies|trash bags'],
-    [1, 'fast food|uber ?eats|door ?dash|grubhub|restaurants?|cafes?|lunch|dinner|breakfast|brunch|take ?out|pizzas?|sushi|burgers?|tacos?|burritos?|sandwich(es)?|noodle bar|ramen|wings|boba|latte|cappuccino|espresso|ice cream|starbucks|chipotle|mcdonalds?|dominos?|kfc|subway|chick ?fil ?a|wendys|whataburger|taco bell|burger king|popeyes|panera|dunkin'],
+    [7, 'temu|shein|ali ?express|dollar (tree|general)|five below|phone case|charger|headphones|earbuds|laptop|electronics|clothes|clothing|shoes?|sneakers|shirts?|t shirt|jeans|pants|dress|jacket|coat|hoodie|socks|underwear|furniture|ikea|home depot|lowes|ebay|etsy|best ?buy|mall|toys?|detergent|laundry|paper towels?|toilet paper|cleaning supplies|trash bags'],
+    [1, 'fast food|uber ?eats|door ?dash|grubhub|restaurants?|cafes?|lunch|dinner|breakfast|brunch|take ?out|pizzas?|sushi|burgers?|tacos?|burritos?|jollof|waakye|banku|kenkey|fufu|shawarma|sandwich(es)?|noodle bar|ramen|wings|boba|latte|cappuccino|espresso|ice cream|starbucks|chipotle|mcdonalds?|dominos?|kfc|subway|chick ?fil ?a|wendys|whataburger|taco bell|burger king|popeyes|panera|dunkin'],
     [2, 'coffee (beans|grounds|pods)|bottled water|h e b'],
     [1, 'coffees?'],
-    [9, 'tuition|text ?books?|books?|school( supplies)?|courses?|class(es)?|udemy|coursera|(exam|student|application) fees?'],
+    [9, 'gre|toefl|ielts|tuition|conference( registration)?|lab supplies|printing|text ?books?|books?|school( supplies)?|courses?|class(es)?|udemy|coursera|(exam|student|application) fees?'],
     [6, 'movies?|cinema|concerts?|(movie|concert|game) tickets?|video games?|games?|steam|theat(er|re)|bowling|museum|zoo|arcade|xbox|playstation|nintendo'],
     [3, 'gas|gasoline|petrol|fuel|diesel|taxi|cab|bus|trains?|metro|transit|parking( tickets?)?|tolls?|car (wash|payment|insurance|repair|note)|auto (insurance|repair)|oil change|tires?|mechanic|bp|valero'],
     [4, 'rent|mortgage|lease|hoa|landlord|(home|renters?) insurance|plumber|electrician'],
     [5, 'doctors?|dentist|dental|pharmacy|hospital|clinic|urgent care|medical|medicine|medication|prescriptions?|copay|therap(y|ist)|vitamins?|eye exam|contact lenses|health insurance|tylenol|advil|ibuprofen'],
-    [13, 'subscriptions?|(monthly|annual) plan|memberships?|icloud|youtube|chatgpt'],
+    [13, 'google one|subscriptions?|(monthly|annual) plan|memberships?|icloud|youtube|chatgpt'],
     [2, 'grocer(y|ies)|supermarket|market|aldi|lidl|costco|trader joes?|publix|safeway|milk|eggs?|bread|cheese|fruits?|vegetables?|veggies|meat|chicken|beef|fish|rice|apples|bananas|snacks|food'],
     [8, 'phone|cable|water'],
   ].map(([id, words]) => [id, whole(words)]);
@@ -85,7 +85,7 @@ const Sorter = (() => {
   const MONEY_IN = /\b(income|salary|pay ?che(ck|que)|pay ?day|payroll|revenue|freelance|tax refund|reimburse\w*|cash ?back|got paid|paid me|bonus|sold|dividends?)\b|^\+/i;
   // "20 from mom", "Sam sent me 50", "made 80 babysitting".
   const WHO = '(?:my |the )?(?:mom|mum|mama|mother|dad|papa|father|parents|grandma|grandpa|aunt|auntie|uncle|sister|brother|wife|husband|boss|work|job|client|friend|roommate)s?';
-  const GIVEN = new RegExp(`\\b(?:sent|gave|paid|lent|owed) me\\b|^(?:i )?(?:earned|made)\\b|\\b(?:wages?|stipend|commission|scholarship|pension)\\b|^(?:i )?(?:got |received )?[$£€₦₹¥]?[\\d.,]+ (?:dollars |bucks )?from ${WHO}$|^from ${WHO} [$£€₦₹¥]?[\\d.,]+$`, 'i');
+  const GIVEN = new RegExp(`^(?:interest|dividends?)(?: (?:earned|paid|income))? [$£€₦₹¥]?[\\d.,]+$|^(?:i )?(?:deposited|cashed)(?: an?| my)? (?:check|cheque)\\b|^(?:check|cheque) deposit(?:ed)?\\b|^(?:venmo|zelle|cash ?app|paypal|momo)(?: [$£€₦₹¥]?[\\d.,]+)? from [a-z][a-z'-]*(?: [a-z][a-z'-]*)?(?: [$£€₦₹¥]?[\\d.,]+)?$|^(?:gift|money|cash|birthday money|allowance)(?: [$£€₦₹¥]?[\\d.,]+)? from ${WHO}(?: [$£€₦₹¥]?[\\d.,]+)?$|\\b(?:sent|gave|paid|lent|owed) me\\b|^(?:i )?(?:earned|made)\\b|\\b(?:wages?|stipend|commission|scholarship|pension)\\b|^(?:i )?(?:got |received )?[$£€₦₹¥]?[\\d.,]+ (?:dollars |bucks )?from ${WHO}$|^from ${WHO} [$£€₦₹¥]?[\\d.,]+$`, 'i');
   const moneyIn = (text) => MONEY_IN.test(text) || GIVEN.test(text);
   const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const back = (today, n) => { const d = new Date(`${today}T12:00`); d.setDate(d.getDate() - n); return keyOf(d); };
@@ -119,10 +119,32 @@ const Sorter = (() => {
     return { text, every, day };
   }
 
+  // Sums and words people write for a price: "30 + 6 tip", "4.50 x2", "twenty bucks", "ghs 50".
+  const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = '- - twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+  const COIN = '(?:dollars?|bucks|cedis?|naira|euros?|pounds?|quid)', WORD = `(?:${[...ONES.slice(1), ...TENS.slice(2), 'an? hundred', 'hundred'].join('|')})`;
+  function wordsToNumber(s) {
+    let sum = 0;
+    for (const w of s.toLowerCase().split(/[\s-]+/)) { if (w === 'hundred') sum = (sum || 1) * 100; else if (TENS.indexOf(w) > 1) sum += TENS.indexOf(w) * 10; else if (ONES.includes(w)) sum += ONES.indexOf(w); }
+    return sum;
+  }
+  function easy(typed) {
+    const money = (n) => String(Math.round(n * 100) / 100), P = '([$£€₦₹¥]?)(\\d+(?:\\.\\d+)?)';
+    let s = ` ${String(typed || '').replace(/[^\S\n]+/g, ' ').trim()} `;
+    if (!/\d/.test(s)) s = s.replace(new RegExp(` (${WORD}(?:[ -]${WORD})*) (?=${COIN} )`, 'i'), (m, w) => ` ${wordsToNumber(w)} `).replace(new RegExp(`( (?:spent|paid) )(${WORD}(?:[ -]${WORD})*)(?= (?:on|for|at) )`, 'i'), (m, a, w) => `${a}${wordsToNumber(w)}`);
+    s = s.replace(/ (?:ghs|gh₵|gh¢|usd|eur|gbp|ngn|cad) ?(?=\d)/gi, ' ').replace(/(\d) ?(?:ghs|cedis?|naira|ngn|eur|gbp|cad)(?= )/gi, '$1').replace(/₵(?=\d)/g, '');
+    s = s.replace(new RegExp(` ${P} (?:\\+|plus|and|with) (?:an? )?${P} tip(?= )`, 'i'), (_, a, b, c, d) => ` ${a || c}${money(+b + +d)}`).replace(new RegExp(` ${P}(?: ?\\+ ?[$£€₦₹¥]?\\d+(?:\\.\\d+)?)+(?= )`, 'g'), (m, a) => ` ${a}${money(m.split('+').reduce((n, x) => n + Number(x.replace(/[^\d.]/g, '')), 0))}`);
+    // "2x4 lumber 12" is a size: one side has to look like a price.
+    const each = (n, sign, v) => ((sign || /\.\d\d$/.test(v)) && +n > 0 ? ` ${sign}${money(n * v)}` : null);
+    return s.replace(new RegExp(` ${P} ?[x×] ?(\\d{1,2})(?= )`, 'i'), (m, a, b, n) => each(n, a, b) ?? m).replace(new RegExp(` (\\d{1,2}) ?[x×] ?${P}(?= )`, 'i'), (m, n, a, b) => each(n, a, b) ?? m).trim();
+  }
+
   // "groceries 82.40 and gas 35" is two entries. Only when every part has one price and a name, so "mac and cheese 12" stays one.
   function lines(typed, today) {
-    const whole = String(typed || '').trim(), parts = whole.split(/\s*(?:;|\n|,(?!\d{3}(?:\D|$))|\s(?:and|&|then|plus)\s)\s*/i).map((p) => p.replace(/^and /i, '').trim()).filter(Boolean);
-    if (parts.length < 2) return [whole];
+    const whole = easy(typed), cut = whole.split(/\s*(?:;|\n|,(?!\d{3}(?:\D|$))|\s(?:and|&|then|plus)\s)\s*/i).map((p) => p.replace(/^and /i, '').trim()).filter(Boolean);
+    // "Amazon 23.99 and 14.50": the same place twice.
+    const twice = cut.length > 1 && /^\p{L}[^\d]* [$£€₦₹¥]?\d+(?:\.\d+)?$/u.test(cut[0]) && cut.slice(1).every((p) => /^[$£€₦₹¥]?\d+(?:\.\d+)?$/.test(p)), parts = twice ? cut.map((p, i) => (i ? `${cut[0].replace(/ \S+$/, '')} ${p}` : p)) : cut;
+    // "Water 30 electricity 60 internet 50": three or more, each with its price.
+    if (parts.length < 2) { const run = /^(?:\p{L}[\p{L}' ]*? [$£€₦₹¥]?\d+(?:\.\d+)?(?: |$)){3,}$/u.test(whole) ? whole.match(/\p{L}[\p{L}' ]*? [$£€₦₹¥]?\d+(?:\.\d+)?/gu) : null; return run && !/\b(?:size|day|week|room|no|number|aisle|unit|for|to|from|at) \d/i.test(whole) ? run : [whole]; }
     const one = parts.every((p) => { const nums = p.replace(/\b\d{1,2}(?:st|nd|rd|th)\b/gi, '').match(/\d[\d,]*(?:\.\d+)?/g) || []; return nums.length === 1 && /\p{L}{2}/u.test(p); });
     const reads = one ? parts.map((p) => read(p, today)) : [];
     if (!one || reads.some((r) => !r || !r.rest)) return [whole];
@@ -136,6 +158,7 @@ const Sorter = (() => {
     const text = ` ${String(typed || '').replace(/\s+/g, ' ').trim()} `, N = '[$£€₦₹¥]?(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)(k)?(?: dollars| bucks)?', END = '(?: (?:a|per|each|every|this) month| monthly)? $';
     const go = (re, n, what) => { const m = text.match(new RegExp(re + END, 'i')); return m && { amount: Number(m[n].replace(/,/g, '')) * (m[n + 1] ? 1000 : 1), what: m[what] || '' }; };
     const SET = '^ (?:please )?(?:set |make |change |raise |lower )?(?:my |the |a |our )?', hit = go(`${SET}(.*?) ?budget (?:to |of |at |is |= ?|for )?${N}`, 2, 1) || go(`${SET}budget (?:of |to )?${N}(?: (?:for|on) (?:my |the )?(.+?))?`, 1, 3) || go(`^ ${N} (?:monthly )?budget(?: (?:for|on) (?:my |the )?(.+?))?`, 1, 3)
+      || go(`^ (?:i )?(?:want to |wanna |need to |will |should |have to |try to )?(?:only )?(?:spend|pay) (?:(?:less than|under|at most|no more than|not more than|up to|only|max) )${N}(?: (?:for|on) (?:my |the )?(.+?))?`, 1, 3) || go(`^ (?:i )?(?:want to |need to )?(?:keep|limit|cap) (?:my |the )?(.+?) (?:spending )?(?:under|below|to|at|less than) ${N}`, 2, 1)
       || (() => { const m = text.match(new RegExp(`${SET}budget (?:for|on) (?:my |the )?(.+?) (?:to |of |at |is |= ?)?${N}${END}`, 'i')); return m && { amount: Number(m[2].replace(/,/g, '')) * (m[3] ? 1000 : 1), what: m[1] }; })();
     if (!hit || !(hit.amount > 0)) return null;
     const what = hit.what.trim().replace(/^(?:set |my |the )+/i, '');
@@ -165,7 +188,7 @@ const Sorter = (() => {
 
   function read(typed, today) {
     // "1200rent" and "$12lunch": the price is what comes before the letters. "1st" and "5k" are left alone.
-    let text = ` ${String(typed || '').replace(/(^|\s)([$£€₦₹¥]?\d+(?:\.\d+)?)(\p{L}{4,})/gu, '$1$2 $3').replace(/(\p{L}):(?= )/gu, '$1').replace(/\s+/g, ' ').trim()} `, date = null, every = null;
+    let text = ` ${easy(typed).replace(/(^|\s)([$£€₦₹¥]?\d+(?:\.\d+)?)(\p{L}{4,})/gu, '$1$2 $3').replace(/(\p{L}):(?= )/gu, '$1').replace(/\s+/g, ' ').trim()} `, date = null, every = null;
     ({ text, every, day: date } = repeats(text, today));
     text = text.replace(/^ (?:i )?(?:got|received) (\S+) back(?: from)? /i, ' $1 refund from ');
     const refund = (/\brefund(ed)?\b/i.test(text) && !/\b(tax(es)?|irs|income)\b/i.test(text)) || /^ (?:i )?returned\b(?!.*\bfees?\b)/i.test(text);
@@ -177,6 +200,18 @@ const Sorter = (() => {
     take(/ (on )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?= )/i, (m) => (!m[1] && !m[4] && /^(1\/2|1\/3|2\/3|1\/4|3\/4)$/.test(`${m[2]}/${m[3]}`) ? null : dayOf(+m[2], +m[3], today, m[4] ? +m[4] + (m[4].length < 3 ? 2000 : 0) : 0)));
     take(new RegExp(` (?:on )?(${MONTH})\\.? (\\d{1,2})(?:st|nd|rd|th)?(?= )`, 'i'), (m) => (/\d/.test(text.replace(m[0], '')) ? dayOf(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2], today) : null));
     take(new RegExp(` (?:on )?(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})(?= )`, 'i'), (m) => (/\d/.test(text.replace(m[0], '')) ? dayOf(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1], today) : null));
+    // "Rent 900 due on the 28th": the next time it is the 28th.
+    take(/ due (?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)(?= )/i, (m) => {
+      if (!/\d/.test(text.replace(m[0], ' '))) return null;
+      for (let i = 0; i < 3; i++) { const d = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 + i, +m[1], 12); if (d.getDate() === +m[1] && keyOf(d) >= today) return keyOf(d); }
+      return null;
+    });
+    // "Rent 900 on the 1st": the last time it was the 1st.
+    take(/ (?:on |since )the (\d{1,2})(?:st|nd|rd|th)(?! (?:floor|street|st|ave|avenue|of|hole|day|birthday)\b)(?= )/i, (m) => {
+      if (!/\d/.test(text.replace(m[0], ' '))) return null;
+      for (let i = 0; i < 3; i++) { const d = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - i, +m[1], 12); if (d.getDate() === +m[1] && keyOf(d) <= today) return keyOf(d); }
+      return null;
+    });
     // "Ruby Tuesday" and "Black Friday" are not days.
     take(new RegExp(`(^|[^ ]*) (?:(on|last) )?(${WEEKDAY})(?= $)|^( )(?:(on|last) )?(${WEEKDAY})(?= )`, 'i'), (m) => {
       if (/^(ruby|black|tgi|good|happy|taco|cyber|the|casual)$/i.test(m[1] || '')) return null;
@@ -199,8 +234,10 @@ const Sorter = (() => {
     const people = (f) => /^ ?(?:friends?|people|others|guys|kids|of us|coworkers|roommates|persons?)\b/i.test(text.slice(f.end)), fit = list.filter((f) => !people(f));
     const pick = list.length === 1 ? first : fit.length === 1 ? fit[0] : opens && closes ? (first.value > last.value ? first : last) : opens ? first : last;
     let rest = ` ${text.slice(0, pick.at)}${text.slice(pick.end)} `.replace(/\s+/g, ' '), pay = null;
-    rest = rest.replace(/ (?:with |by |in |on )?(cash|debit|credit)(?: card)? $/i, (_, way) => { pay = way.toLowerCase(); return ' '; });
+    rest = rest.replace(/ (?:with|by|on) (?:my |the )?card $/i, ' ').replace(/ (?:with |by |in |on )?(cash|debit|credit)(?: card)? $/i, (_, way) => { pay = way.toLowerCase(); return ' '; });
     rest = rest.trim().replace(/^(?:i )?(?:just )?(?:spent|paid|bought|got)(?= |$)(?! paid)/i, '').trim().replace(/^(?:on|for|at) /i, '').replace(/^(?:an?|some) (?=\p{L}{2})/iu, '').replace(/ (?:on|for|at|from|to|was|cost)$/i, '').trim();
+    rest = rest.replace(/ (?:for|on|at) (?=(?:at|from|on|in|to) )/i, ' ');                // "shoes for 80 at target"
+    if (/^ (?:i )?paid /i.test(text)) rest = rest.replace(/^(\p{L}+) back$/iu, '$1');
     if (income) rest = rest.replace(/^(?:i |we )?(?:got paid|earned|made|received)(?: (?:for|from|by|at|on))?(?= |$)/i, '').trim().replace(/^(.+?) (?:sent|gave|paid|lent|owed) me(?: back)?(?: (?:for|from) (.+))?$/i, (_, who, why) => why || `from ${who}`) || (/\bpaid\b/i.test(rest) ? 'paycheck' : '');
     if (refund) rest = ` ${rest} `.replace(/ (?:a )?(?:refund(?:ed)?|returned)(?: (?:from|for|on|at|by|of))?(?= )/gi, '').trim() || rest;
     rest = rest.replace(/^(?:withdrew|atm|atm withdrawal|took out cash)(?: cash)?(?: (?:from |at )?(?:the )?atm)?$/i, 'cash withdrawal');
@@ -218,11 +255,38 @@ const Sorter = (() => {
     if (has && /\b(savings?|bank|fund)\b/i.test(has[3])) return { start: true, name: /^(?:my |the )?savings?$/i.test(has[3]) ? 'Savings' : has[3].replace(/^(?:my|the) /i, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()), amount: money(has[1], has[2]) };
     const to = verb('put|add|added|move|moved|transfer|transferred|deposit|deposited|save|saved|sent|send', 'to|in|into|for|toward|towards'), from = verb('take|took|withdrew|withdraw|pull|pulled|draw|drew|used?|moved?|transferred', 'from|out of|out from'), m = to || from;
     const p = m && at(m[3]); if (p) return { way: to ? 1 : -1, amount: money(m[1], m[2]), ...p };
+    // A place for savings that is not here yet.
+    const fresh = m && m[3].match(/^(?:my |the |our )?(\p{L}[\p{L}' -]{1,30}? (?:fund|savings?|savings account|piggy bank|nest egg))$/iu);
+    if (fresh && !/\b(?:mutual|index|hedge)\b/i.test(fresh[1])) return { way: to ? 1 : -1, amount: money(m[1], m[2]), fresh: fresh[1].replace(/^\p{Ll}/u, (c) => c.toUpperCase()), note: '' };
     const s = text.match(new RegExp(`^ (?:i )?(?:saved?|(?:to |into )?savings?) ${N} $|^ ${N} (?:to |in |into )?(?:my )?(?:savings?|saved) $`, 'i'));
     return s ? { way: 1, amount: money(s[1] || s[3], s[2] || s[4]), pot: pots.find((x) => /^savings?$/.test(norm(x))) ?? null, note: '' } : null;
   }
   // "Lunch with Sam", not "Lunch With Sam".
   const title = (s) => String(s).replace(/(^|[\s-])(\p{Ll}[^\s-]*)/gu, (m, a, w, at) => (at > 0 && /^(?:with|w\/.*|and|for|at|in|on|of|the|to|a|an|from|by|or)$/.test(w) ? m : a + w[0].toUpperCase() + w.slice(1)));
-  return { read, lines, fix, budget, title, saving, moneyIn, pick, byRule, byWord, byName, chosen };
+  /**
+   * "Dinner 48 split with sam", "split pizza 40 with 3 people": what your own part is. `names` owe theirs to you.
+   * The text left is the entry, with your part as its price.
+   */
+  function split(typed, today) {
+    const text = ` ${easy(typed).replace(/[.!]+$/, '')} `;
+    if (!/ (?:split|shared|sharing|halved) /i.test(text)) return null;
+    let names = [], ways = 0, rest = text.replace(/,? (?:and|then) (?=split |shared )/i, ' ');
+    const some = text.match(/ (?:with|between|among) (?:(\d{1,2}|two|three|four|five|six)(?: (?:other )?(?:friends?|people|others|guys|coworkers|roommates|persons?|of us))(?= )|(\d{1,2})(?= $))/i), way = text.match(/ (\d{1,2}|two|three|four|five|six)[ -]ways?(?= )/i), count = (v) => (/\d/.test(v) ? +v : ONES.indexOf(v.toLowerCase()));
+    if (way) { ways = count(way[1]); rest = rest.replace(way[0], ' '); }
+    else if (some && /\d/.test(text.replace(some[0], ' '))) { ways = count(some[1] || some[2]) + (/^ with/i.test(some[0]) && !/of us/i.test(some[0]) ? 1 : 0); rest = rest.replace(some[0], ' '); }
+    else {
+      const who = text.match(/ with ((?:my )?\p{L}[\p{L}'’]*(?:(?:,? and |, | & )(?:my )?\p{L}[\p{L}'’]*)*)(?= )/iu); if (!who) return null;
+      names = who[1].split(/,? and |, | & /i).map((n) => n.replace(/^my /i, '')).filter((n) => !/^(?:me|a|the|friends?|people|others|everyone|cash|card)$/i.test(n)).map((n) => n.replace(/^\p{Ll}/u, (c) => c.toUpperCase()));
+      if (!names.length) return null;
+      ways = names.length + 1; rest = rest.replace(who[0], ' ');
+    }
+    if (ways < 2 || ways > 20) return null;
+    rest = rest.replace(/ (?:split|shared|sharing|halved)(?: (?:it|equally|evenly|the bill))?(?= )/gi, ' ').replace(/\s+/g, ' ').trim();
+    const said = read(rest, today);
+    if (!said || said.type !== 'expense' || said.refund || !said.rest) return null;
+    const each = Math.floor(said.amount * 100 / ways + 1e-6) / 100, mine = Math.round((said.amount - each * (ways - 1)) * 100) / 100;
+    return { total: said.amount, each, mine, ways, names, text: rest, what: title(said.rest) };
+  }
+  return { read, split, easy, lines, fix, budget, title, saving, moneyIn, pick, byRule, byWord, byName, chosen };
 })();
 if (typeof module !== 'undefined') module.exports = Sorter;

@@ -1335,6 +1335,17 @@ const QuickEntry = {
       const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.totalIncome - s.totalExpense, pots = Goals.overview(await Goals.getAll()).total;
       return { title: net >= 0 ? `${Utils.fmt(net)} left of this month's money` : `${Utils.fmt(-net)} more out than in this month`, note: `${Utils.fmt(s.totalIncome)} came in, ${Utils.fmt(s.totalExpense)} went out.${pots ? ` ${Utils.fmt(pots)} in savings.` : ''}` };
     }
+    if (/^(?:(?:what(?:['’]?s| is| are)|show|list|how many) ?)?(?:all )?(?:my |the )?(?:subscriptions?|(?:repeating|recurring|monthly|fixed) (?:bills?|payments?|expenses?|costs?))(?: do i have| am i paying(?: for)?)?$|^what (?:repeats|am i (?:subscribed to|paying for every month))$/i.test(q)) {
+      const per = { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, yearly: 1 / 12 }, going = Repeat.series(await Transactions.getAll(), State.getSetting('repeats', {})).map(s => s.latest).filter(t => t.type === 'expense').sort((a, b) => b.amount * per[b.recurringInterval] - a.amount * per[a.recurringInterval]), every = { weekly: ' a week', biweekly: ' every 2 weeks', monthly: '', yearly: ' a year' };
+      return going.length ? { title: `${Utils.fmt(going.reduce((s, t) => s + t.amount * (per[t.recurringInterval] || 1), 0))} a month that repeats`, note: `${going.slice(0, 8).map(t => `${t.vendor || State.getCat(t.categoryId).name} ${Utils.fmt(t.amount)}${every[t.recurringInterval] || ''}`).join(', ')}${going.length > 8 ? ` and ${going.length - 8} more` : ''}. “Cancel ${going[0].vendor || 'it'}” stops one.` } : { title: 'Nothing repeats yet', note: 'Write one as “netflix 15.49 every month”.' };
+    }
+    if (/^(?:compare )?(?:this month (?:to|vs\.?|versus|with|and|against) last month|(?:last|this) month comparison|to last month)$|^(?:compare (?:months|spending)|am i spending (?:more|less)(?: than last month)?)$/i.test(q)) {
+      const n = new Date(), then = new Date(n.getFullYear(), n.getMonth() - 1, 1), a = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), ym = Utils.dateKey(then).slice(0, 7), before = (await Transactions.getAll()).filter(t => t.type === 'expense' && t.date.startsWith(ym)), total = l => l.reduce((s, t) => s + t.amount, 0);
+      if (!before.length) return { title: `${Utils.fmt(a.totalExpense)} spent this month`, note: 'Nothing is here for last month to compare with.' };
+      const soFar = total(before.filter(t => Number(t.date.slice(8)) <= n.getDate())), gap = a.totalExpense - soFar;
+      return { title: Math.abs(gap) < 0.005 ? 'The same as last month by this day' : `${Utils.fmt(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than last month by this day`, note: `${Utils.fmt(a.totalExpense)} now, ${Utils.fmt(soFar)} then. Last month came to ${Utils.fmt(total(before))} in all.` };
+    }
+    if (/^how much\b.*\b(?:have|in)\b.*\b(?:saved|savings?)$|^(?:what(?:['’]?s| is| are) )?my savings$/i.test(q) && !/last|this/i.test(q) && !(await Goals.getAll()).length) return { title: 'No savings here yet', note: 'Write “have 500 in savings”, or open Savings and add a place.', go: 'goals' };
     const owed = Owed.read(text, Debts.rows());
     if (owed?.ask) {
       const list = Owed.people(Debts.rows()), sum = Owed.totals(list);
@@ -1387,6 +1398,7 @@ const QuickEntry = {
     const box = document.getElementById('quick-answer'), close = () => { box.classList.add('hidden'); box.innerHTML = ''; };
     box.innerHTML = `<div><strong>${Utils.esc(a.title)}</strong><span>${Utils.esc(a.note)}</span></div>${a.show || a.go ? `<button type="button" class="btn btn-secondary btn-sm" data-open>${a.show ? 'See them' : a.go === 'goals' ? 'Open savings' : 'Open budget'}</button>` : ''}<button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
     box.classList.remove('hidden');
+    document.getElementById('quick-entry-confirm').classList.remove('show');
     box.querySelector('[data-shut]').onclick = close;
     const open = box.querySelector('[data-open]');
     if (open) open.onclick = () => {
@@ -1403,6 +1415,13 @@ const QuickEntry = {
     document.getElementById('quick-answer').classList.add('hidden');   // the last answer has been read
     // "Put 100 in savings", "took 50 from emergency fund": moved there, and not spent.
     const pots = await Goals.getAll(), move = Sorter.saving(text, pots.map(g => g.name));
+    // "Put 200 in emergency fund", and there is no such place yet.
+    if (move?.fresh) {
+      if (move.way > 0) Views.Goals._openGoalModal(null, { name: move.fresh, amount: move.amount });
+      else if (pots.length) Views.Goals.move(-1, move.amount, move.note);
+      else UI.toast(`Nothing called “${move.fresh}” is in your savings yet`, 'info');
+      return 0;
+    }
     if (move?.start && !pots.length) { Views.Goals._openGoalModal(null, move); return 0; }
     // Nowhere to put it yet: the first place for savings, with the amount filled in.
     if (move?.way > 0 && !pots.length) { Views.Goals._openGoalModal(null, { name: 'Savings', amount: move.amount }); return 0; }
@@ -1435,7 +1454,10 @@ const QuickEntry = {
       return 0;
     }
     if (await this.mend(text)) return 0;
-    const all = await Transactions.getAll(), several = Sorter.lines(text, Utils.today()).map(l => this.parse(l, all)), parsed = several[0];
+    // "Dinner 48 split with sam": your part is spent, and sam owes you the rest.
+    const split = Sorter.split(text, Utils.today());
+    const all = await Transactions.getAll(), several = (split ? [split.text] : Sorter.lines(text, Utils.today())).map(l => this.parse(l, all)), parsed = several[0];
+    if (split && parsed) { parsed.amount = split.mine; parsed.recurring = false; parsed.notes = `Your part of ${Utils.fmt(split.total)}, split ${split.ways} ways${split.names.length ? ` with ${split.names.join(' and ')}` : ''}`; }
     // No price: the form opens with what was typed, and asks for it.
     if (!parsed && /\p{L}{2}/u.test(text)) { Views.Transactions.openAdd(text); return 0; }
     if (!parsed) { UI.toast('Write what it was and the price, such as "12 lunch"', 'warning'); return null; }
@@ -1444,12 +1466,15 @@ const QuickEntry = {
     const known = several.filter(twice); known.forEach(e => { e.recurring = false; e.recurringInterval = null; });
     const ids = [];
     for (const e of several) ids.push(await Transactions.add(e));
+    const shares = [];
+    for (const who of split?.names || []) { const known = Debts.rows().find(r => r.who.toLowerCase() === who.toLowerCase())?.who || who; shares.push(await Debts.add({ who: known, amount: split.each, note: split.what })); }
+    if (shares.length) Debts.show();
     if (several.some(e => e.recurring)) await Transactions.applyRecurring();
     const id = ids[0], cat = State.getCat(parsed.categoryId), confirm = document.getElementById('quick-entry-confirm'), today = Utils.today(), day = d => d === today ? '' : d > today ? `, due ${Utils.fmtDate(d, 'short')}` : ` for ${Utils.fmtDate(d, 'short')}`;
     const words = several.length > 1 ? `Added ${several.length}: ${several.map(e => `${Utils.esc(e.vendor || State.getCat(e.categoryId).name)} ${Utils.fmt(e.amount)}`).join(', ')}${day(parsed.date)}`
-      : `Added ${parsed.vendor ? `${Utils.esc(parsed.vendor)}, ` : ''}${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${day(parsed.date)}${known.length ? '. It already repeats, so this is one more payment' : parsed.recurring ? `. Repeats ${{ weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month', yearly: 'every year' }[parsed.recurringInterval]}` : ''}`;
+      : `Added ${parsed.vendor ? `${Utils.esc(parsed.vendor)}, ` : ''}${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${day(parsed.date)}${known.length ? '. It already repeats, so this is one more payment' : parsed.recurring ? `. Repeats ${{ weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month', yearly: 'every year' }[parsed.recurringInterval]}` : ''}${split ? `. Your part of ${Utils.fmt(split.total)}${split.names.length ? `, and ${Utils.esc(split.names.join(' and '))} ${split.names.length > 1 ? 'each owe' : 'owes'} you ${Utils.fmt(split.each)}` : ''}` : ''}`;
     confirm.innerHTML = `${Icon('circle-check')} <span>${words}</span> ${several.length > 1 ? '' : `<button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`}<button type="button" class="quick-edit" data-undo>Undo</button>`;
-    confirm.querySelector('[data-undo]').onclick = () => { confirm.classList.remove('show'); this.take(ids); };
+    confirm.querySelector('[data-undo]').onclick = () => { confirm.classList.remove('show'); this.take(ids); if (shares.length) State.setSetting('owed', Debts.rows().filter(r => !shares.includes(r.id))).then(() => Debts.show()); };
     confirm.classList.add('show');
     clearTimeout(this._hide);
     this._hide = setTimeout(() => confirm.classList.remove('show'), 8000);
