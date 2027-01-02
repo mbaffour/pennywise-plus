@@ -15,7 +15,7 @@
 const Carry = (() => {
   const KIND = 1, SNAPS = 6, KNOWS = 60, GONE = 4000, MISC = 'c:17';
   const STORES = ['categories', 'transactions', 'budgets', 'goals', 'rules', 'settings'];
-  const TABLES = ['categories', 'transactions', 'budgets', 'goals', 'rules', 'repeats', 'runs', 'moves', 'checkins', 'prefs'];
+  const TABLES = ['categories', 'transactions', 'budgets', 'goals', 'rules', 'repeats', 'runs', 'moves', 'checkins', 'owed', 'prefs'];
   // What belongs to the person. The look, and what was celebrated already, belong to the device.
   const PREFS = ['currency', 'savingsGoalRate', 'budgetWarnAt', 'budgetsCarried'], GAME = ['enabled', 'weeklyGoal'];
 
@@ -82,6 +82,7 @@ const Carry = (() => {
     for (const r of list(ch?.runs)) if (r.id) add('runs', r.id, r);
     for (const [day, m] of Object.entries(isObj(ch?.moves) ? ch.moves : {})) if (isObj(m)) add('moves', day, m);
     for (const day of Array.isArray(game?.value?.checkins) ? game.value.checkins : []) add('checkins', day, { day });
+    for (const r of list(setting(data, 'owed')?.value)) if (r?.id) add('owed', r.id, r);
     for (const key of PREFS) { const s = setting(data, key); if (s && s.value !== undefined) add('prefs', key, { value: s.value, ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}) }); }
     for (const key of GAME) if (game?.value?.[key] !== undefined) add('prefs', `game:${key}`, { value: game.value[key] });
     return out;
@@ -227,6 +228,7 @@ const Carry = (() => {
     const some = (o) => Object.keys(o).length > 0, byDay = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
     for (const key of PREFS) if (out.prefs[key]) put(key, out.prefs[key].value, out.prefs[key].updatedAt);
     if (some(out.repeats) || setting(data, 'repeats')) put('repeats', out.repeats);
+    if (some(out.owed) || setting(data, 'owed')) put('owed', Object.values(out.owed).sort((a, b) => (`${a.at}${a.id}` < `${b.at}${b.id}` ? -1 : 1)));
     if (some(out.runs) || some(out.moves) || setting(data, 'challenges')) put('challenges', { ...setting(data, 'challenges')?.value, runs: Object.values(out.runs).sort((a, b) => (`${a.start}${a.id}` < `${b.start}${b.id}` ? -1 : 1)), moves: byDay(out.moves) });
     const game = setting(data, 'gamify')?.value, next = { ...game, ...Object.fromEntries(GAME.filter((k) => out.prefs[`game:${k}`]).map((k) => [k, out.prefs[`game:${k}`].value])), ...(some(out.checkins) || game?.checkins ? { checkins: Object.keys(out.checkins).sort().slice(-500) } : {}) };
     if (some(next)) put('gamify', next);
