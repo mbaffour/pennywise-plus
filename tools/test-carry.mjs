@@ -75,6 +75,11 @@ test('savings without a goal add up on both devices, notes and all, and are neve
   const g = B.data.goals[0]; assert.equal(g.currentAmount, 4850); assert.equal(g.completedAt, null); assert.deepEqual(g.contributions.map((c) => c.note).sort(), ['Car repair', 'Gift']);
 });
 
+test('who owes who: both lists are kept, and what was taken off stays off', () => {
+  const owe = (d, id, who, amount) => d.set('owed', [...(d.setting('owed') || []), { id, who, amount, note: '', date: '2027-01-05', at: iso() }]), ids = (d) => d.setting('owed').map((r) => r.id).sort().join();
+  fresh(A, B); owe(A, 'o1', 'Sam', 20); both(A, B); assert.equal(ids(B), 'o1'); owe(A, 'o2', 'Ama', -5); owe(B, 'o3', 'Sam', -20); both(A, B); agree(A, B); assert.equal(ids(A), 'o1,o2,o3');
+  A.set('owed', A.setting('owed').filter((r) => r.id !== 'o2')); both(A, B); agree(A, B); assert.equal(ids(B), 'o1,o3');
+});
 test('used apart first: the same purchase, goal and bill are one, two coffees stay two', () => {
   for (const order of [0, 1, 2]) {
     fresh(A, B); for (const [d, s] of [[A, 'sa'], [B, 'sb']]) { d.spend('Shop', 31.5); d.spend('Netflix', 15, { recurring: true, recurringInterval: 'monthly', seriesId: s }); d.put('goals', { name: 'Trip', targetAmount: 200, currentAmount: 0, contributions: [], createdAt: iso() }); d.put('categories', { name: d === A ? 'Pets' : 'pets', isCustom: true }); }

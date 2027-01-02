@@ -1234,6 +1234,62 @@ const UI = {
 };
 
 // ═══ 15. QUICK ENTRY PARSER ══════════════════════════════════════════
+// Who owes what. Kept beside the entries in the `owed` setting, so it never counts as spending or income.
+const Debts = {
+  rows() { const rows = State.getSetting('owed', []); return Array.isArray(rows) ? rows : []; },
+  async add({ who, amount, note = '' }) {
+    const row = { id: `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, who, amount, note, date: Utils.today(), at: new Date().toISOString() };
+    await State.setSetting('owed', [...this.rows(), row]);
+    return row.id;
+  },
+  async remove(id) { await State.setSetting('owed', this.rows().filter(r => r.id !== id)); },
+  say(who) {
+    const p = Owed.people(this.rows()).find(x => x.who.toLowerCase() === who.toLowerCase());
+    return !p ? `You and ${who} are even` : p.amount > 0 ? `${p.who} owes you ${Utils.fmt(p.amount)}` : `You owe ${p.who} ${Utils.fmt(-p.amount)}`;
+  },
+  async put(row) {
+    const id = await this.add(row), show = () => { this.show(); };
+    UI.toast(`${this.say(row.who)}. Not counted as ${row.amount > 0 ? 'spending' : 'income'}`, 'success', 7000, async () => { await this.remove(id); show(); });
+    show();
+  },
+  async back(who, amount = null) { const row = Owed.settle(this.rows(), who, amount); if (row) await this.put({ ...row, note: 'Paid back' }); },
+  show() { this.draw(document.getElementById('owed-list'), true); this.draw(document.getElementById('home-owed')); },
+  draw(box, whole = false) {
+    const people = Owed.people(this.rows()), sum = Owed.totals(people), esc = Utils.esc;
+    if (!whole) document.getElementById('home-owed-card').classList.toggle('hidden', !people.length);
+    box.innerHTML = people.length ? `${whole ? `<p class="muted">${[sum.in && `${Utils.fmt(sum.in)} owed to you`, sum.out && `${Utils.fmt(sum.out)} owed by you`].filter(Boolean).join(', ')}</p>` : ''}
+      <ul class="owed">${people.slice(0, whole ? 100 : 3).map(p => `<li><details${whole ? '' : ' class="flat"'}><summary><span><b>${esc(p.who)}</b><small>${p.amount > 0 ? 'owes you' : 'you owe'}${p.rows[0].note && p.rows[0].note !== 'Paid back' ? ` · ${esc(p.rows[0].note)}` : ''}</small></span><b class="${p.amount > 0 ? 'in' : ''}">${Utils.fmt(Math.abs(p.amount))}</b></summary>
+        <ul>${p.rows.map(r => `<li><span>${Utils.fmtDate(r.date, 'short')}${r.note ? ` · ${esc(r.note)}` : ''}</span><b>${r.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(r.amount))}</b><button type="button" class="btn-icon" data-off="${esc(r.id)}" aria-label="Remove ${Utils.fmt(Math.abs(r.amount))}">${Icon('x')}</button></li>`).join('')}</ul></details>
+        <button type="button" class="btn btn-secondary btn-sm" data-even="${esc(p.who)}" aria-label="${p.amount > 0 ? `${esc(p.who)} paid you back` : `You paid ${esc(p.who)} back`}">Paid</button></li>`).join('')}</ul>${!whole && people.length > 3 ? `<button type="button" class="btn btn-ghost btn-sm" onclick="App.navigate('goals')">${people.length - 3} more</button>` : ''}`
+      : '<p class="muted">Lent someone money, or owe a friend for lunch? Keep it here. It does not count as spending or income.</p>';
+    box.onclick = async e => {
+      const even = e.target.closest('[data-even]'), off = e.target.closest('[data-off]');
+      if (even) return this.back(even.dataset.even);
+      if (!off) return;
+      const was = this.rows(); await this.remove(off.dataset.off); this.show();
+      UI.toast('Taken off the list', 'info', 6000, async () => { await State.setSetting('owed', was); this.show(); });
+    };
+  },
+  _way: 1,
+  way(way) {
+    this._way = way;
+    for (const [id, on, tone] of [['owed-in', way > 0, 'active-income'], ['owed-out', way < 0, 'active-expense']]) { const b = document.getElementById(id); b.classList.toggle(tone, on); b.setAttribute('aria-pressed', on); }
+  },
+  open() {
+    for (const id of ['owed-who', 'owed-amount', 'owed-note']) document.getElementById(id).value = '';
+    document.getElementById('owed-names').innerHTML = [...new Map(this.rows().map(r => [r.who.toLowerCase(), r.who])).values()].map(w => `<option value="${Utils.esc(w)}">`).join('');
+    this.way(1); UI.openModal('owed'); setTimeout(() => document.getElementById('owed-who').focus(), 60);
+  },
+  async save() {
+    const who = document.getElementById('owed-who').value.trim(), amount = Math.round(parseFloat(document.getElementById('owed-amount').value) * 100) / 100;
+    if (!who) return UI.toast('Write who it is', 'warning');
+    if (!(amount > 0)) return UI.toast('Enter a valid amount', 'warning');
+    UI.closeModal('owed');
+    const known = this.rows().find(r => r.who.toLowerCase() === who.toLowerCase());
+    await this.put({ who: known?.who || who, amount: amount * this._way, note: document.getElementById('owed-note').value.trim() });
+  },
+};
+
 const QuickEntry = {
   // `past` is every entry, so what was chosen before is chosen again.
   parse(text, past = []) {
@@ -1278,6 +1334,12 @@ const QuickEntry = {
     if (/^(?:what(?:['’]?s| is)? |how much is |show )?(?:my |the )?(?:current )?balance$|^how much (?:money )?do i have(?: left)?$/i.test(q)) {
       const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.totalIncome - s.totalExpense, pots = Goals.overview(await Goals.getAll()).total;
       return { title: net >= 0 ? `${Utils.fmt(net)} left of this month's money` : `${Utils.fmt(-net)} more out than in this month`, note: `${Utils.fmt(s.totalIncome)} came in, ${Utils.fmt(s.totalExpense)} went out.${pots ? ` ${Utils.fmt(pots)} in savings.` : ''}` };
+    }
+    const owed = Owed.read(text, Debts.rows());
+    if (owed?.ask) {
+      const list = Owed.people(Debts.rows()), sum = Owed.totals(list);
+      if (owed.who) return { title: Debts.say(owed.who), note: list.find(p => p.who.toLowerCase() === owed.who.toLowerCase())?.rows.slice(0, 3).map(r => `${Utils.fmt(Math.abs(r.amount))}${r.note ? ` ${r.note}` : ''}, ${Utils.fmtDate(r.date, 'short')}`).join(' · ') || 'Nothing is open between you.' };
+      return { title: list.length ? [sum.in && `${Utils.fmt(sum.in)} owed to you`, sum.out && `${Utils.fmt(sum.out)} owed by you`].filter(Boolean).join(', ') : 'Nobody owes anybody', note: list.map(p => `${p.who} ${p.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(p.amount))}`).join(' · ') || 'Write “sam owes me 20” to keep one.' };
     }
     if (/^(?:help|hi|hello|hey|what can i (?:type|say|do|write)(?: here)?|how does this work|examples)$/i.test(q)) return { title: 'Write it the way you would say it', note: '“12 lunch”, “2400 salary”, “rent 1200 every month”, “groceries budget 400”, “put 100 in savings”. Ask “how much on food last month”. Fix with “change lunch to 15”, “delete lunch” or “undo”.' };
     return null;
@@ -1353,6 +1415,10 @@ const QuickEntry = {
       await Views.Goals._after();
       return 0;
     }
+    // "Sam owes me 20", "sam paid me back".
+    const owed = Owed.read(text, Debts.rows());
+    if (owed?.add) { await Debts.put({ who: owed.who, amount: owed.add, note: owed.note }); return 0; }
+    if (owed && 'back' in owed) { await Debts.back(owed.who, owed.back); return 0; }
     // "Undo", "delete last": the entry made last.
     if (/^(?:please )?(?:undo|(?:delete|remove|cancel)(?: (?:the |my )?last(?: one| entry)?| that| it)?)(?: (?:that|it|last))?$/i.test(text.trim())) {
       const last = (await Transactions.getAll()).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)) || y.id - x.id)[0];
@@ -2133,6 +2199,7 @@ const Views = {
 
     // The biggest categories as colour tiles, the latest entries, and goals.
     async _renderHome(period, m, y, summary) {
+      Debts.show();
       const $ = id => document.getElementById(id), esc = Utils.esc, tint = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#888888';
       const ranked = Object.entries(summary.byCategory).map(([id, amount]) => ({ id: Number(id), amount, ...State.getCat(Number(id)), catId: Number(id) })).sort((a, b) => b.amount - a.amount);
       const total = summary.totalExpense, share = v => total ? v / total * 100 : 0, short = p => p > 0 && p < 1 ? 'Under 1%' : `${p.toFixed(0)}%`;
@@ -2908,6 +2975,7 @@ const Views = {
     async render() { await this.refresh(); },
 
     async refresh() {
+      Debts.show();
       const goals = await Goals.getAll(), grid = document.getElementById('goals-grid'), all = Goals.overview(goals), $ = id => document.getElementById(id);
       Fun.headline('goals');
       // Each place the money is, with the two things done to it.
@@ -3958,6 +4026,11 @@ const App = {
     // Goal buttons
     document.getElementById('btn-add-goal').onclick       = () => Views.Goals._openGoalModal();
     document.getElementById('btn-goal-save').onclick      = () => Views.Goals.save();
+    document.getElementById('owed-in').onclick = () => Debts.way(1);
+    document.getElementById('owed-out').onclick = () => Debts.way(-1);
+    document.getElementById('btn-owed-save').onclick = () => Debts.save();
+    document.getElementById('btn-add-owed').onclick = () => Debts.open();
+    document.getElementById('owed-note').onkeydown = e => { if (e.key === 'Enter') Debts.save(); };
     document.getElementById('contribute-in').onclick = () => Views.Goals._way(1);
     document.getElementById('contribute-out').onclick = () => Views.Goals._way(-1);
     document.getElementById('btn-contribute-save').onclick = () => Views.Goals.saveContribution();
