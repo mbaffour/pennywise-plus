@@ -266,6 +266,14 @@ const Sorter = (() => {
     const s = text.match(new RegExp(`^ (?:i )?(?:saved?|(?:to |into )?savings?) ${N} $|^ ${N} (?:to |in |into )?(?:my )?(?:savings?|saved) $`, 'i'));
     return s ? { way: 1, amount: money(s[1] || s[3], s[2] || s[4]), pot: pots.find((x) => /^savings?$/.test(norm(x))) ?? null, note: '' } : null;
   }
+  // "Move 200 from bank savings to trip": both are known places.
+  function transfer(typed, pots = []) {
+    const m = String(typed || '').trim().match(/^(?:i )?(?:move|moved|transfer|transferred|put|send|sent|take|took|set aside) [$£€₦₹¥]?([\d,]+(?:\.\d+)?)(k)? (?:from|out of) (.+?) (?:and put it in|to|into|in|for|towards?) (.+)$/i);
+    if (!m) return null;
+    const find = (s) => { const n = norm(s).replace(/^(?:my|the|our) /, ''), bare = (t) => norm(t).replace(/ (?:savings?|fund|account)$/, ''); return pots.find((p) => norm(p) === n) ?? pots.find((p) => bare(p) === bare(n)); };
+    const from = find(m[3]), to = find(m[4]), amount = Math.round(Number(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1) * 100) / 100;
+    return from && to && from !== to && amount > 0 ? { from, to, amount } : null;
+  }
   // "Car repair 400 from emergency fund", "spent 50 from savings on shoes": an expense, and the place that paid for it.
   function source(typed, pots = []) {
     const m = String(typed || '').trim().match(/^(.*?) (?:from|out of|using|with) ((?:my |the |our )?.+?)(?: (?:for|on) (.+))?$/i);
@@ -299,6 +307,6 @@ const Sorter = (() => {
     const each = Math.floor(said.amount * 100 / ways + 1e-6) / 100, mine = Math.round((said.amount - each * (ways - 1)) * 100) / 100;
     return { total: said.amount, each, mine, ways, names, text: rest, what: title(said.rest) };
   }
-  return { read, split, easy, lines, fix, budget, title, saving, source, moneyIn, pick, byRule, byWord, byName, chosen };
+  return { read, split, easy, lines, fix, budget, title, saving, transfer, source, moneyIn, pick, byRule, byWord, byName, chosen };
 })();
 if (typeof module !== 'undefined') module.exports = Sorter;

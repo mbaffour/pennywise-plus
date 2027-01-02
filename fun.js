@@ -59,7 +59,7 @@ const Fun = {
     },
     async goals() {
       const all = await Goals.getAll(), o = Goals.overview(all);
-      document.getElementById('goals-sub').textContent = !all.length ? 'Money you already have counts too' : [all.length > 1 ? `in ${all.length} places` : '', Goals.thisMonth(o) ? `${Goals.thisMonth(o)} this month` : ''].filter(Boolean).join('. ');
+      document.getElementById('goals-sub').textContent = !all.length ? 'Money you already have counts too' : [[[all.filter(g => !Goals.isGoal(g)).length, 'account'], [all.filter(g => Goals.isGoal(g)).length, 'goal']].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? '' : 's'}`).join(', '), Goals.thisMonth(o) ? `${Goals.thisMonth(o)} this month` : ''].filter(Boolean).join('. ');
       return !all.length ? 'What have you put away?' : `${Utils.fmt(o.total)} saved in all`;
     },
     async analytics() {
