@@ -23,4 +23,11 @@ assert.match(A.answer(A.read('average per day', T, '2027-01-17'), data).note, /o
 const when = (t) => { const r = S.read(t, T); return `${r.amount} ${r.rest} ${r.date}`; };
 assert.deepEqual(['coffee 4 three days ago', 'gas 30 2 days ago', 'shoes 60 a week ago', '12 lunch 2 weeks ago'].map(when), ['4 coffee 2027-01-17', '30 gas 2027-01-18', '60 shoes 2027-01-13', '12 lunch 2027-01-06']);
 assert.deepEqual(['chips', 'snack', 'chocolate'].map(S.byWord), [1, 1, 1]);
+// What went to savings is not left to spend.
+const pay = [...all, { date: '2027-01-02', amount: 500, vendor: 'Salary', categoryId: 18, type: 'income', createdAt: '2027-01-02' }], left = (saved) => A.answer(A.read('how am i doing', T, '2027-01-17'), { ...data, all: pay, saved }).title;
+assert.deepEqual([left(0), left(150), left(-50)].map((t) => t.split(' ')[0]), ['$400.00', '$250.00', '$450.00']);
+// An expense can say which savings paid for it.
+const src = (t, pots = ['Savings', 'Emergency fund']) => { const r = S.source(t, pots); return r && `${r.text}|${r.pot}`; };
+assert.deepEqual(['car repair 400 from emergency fund', 'spent 50 from my savings on shoes', 'gift 50 from mom', 'dinner 48 with sam', '400 from savings'].map((t) => src(t)), ['car repair 400|Emergency fund', '50 shoes|Savings', null, null, null]);
+assert.equal(src('shoes 50 from savings', ['Bank', 'Cash at home']), 'shoes 50|null');
 console.log(`ok ${Object.keys(fixes).length + Object.keys(reads).length} ways to fix or find an entry`);

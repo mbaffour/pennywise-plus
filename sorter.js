@@ -266,6 +266,13 @@ const Sorter = (() => {
     const s = text.match(new RegExp(`^ (?:i )?(?:saved?|(?:to |into )?savings?) ${N} $|^ ${N} (?:to |in |into )?(?:my )?(?:savings?|saved) $`, 'i'));
     return s ? { way: 1, amount: money(s[1] || s[3], s[2] || s[4]), pot: pots.find((x) => /^savings?$/.test(norm(x))) ?? null, note: '' } : null;
   }
+  // "Car repair 400 from emergency fund", "spent 50 from savings on shoes": an expense, and the place that paid for it.
+  function source(typed, pots = []) {
+    const m = String(typed || '').trim().match(/^(.*?) (?:from|out of|using|with) ((?:my |the |our )?.+?)(?: (?:for|on) (.+))?$/i);
+    if (!m || !pots.length || !/\d/.test(m[1])) return null;
+    const plain = (s) => norm(s).replace(/^(?:my|the|our) /, ''), n = plain(m[2]), pot = pots.find((p) => norm(p) === n) ?? (/^savings?$/.test(n) ? (pots.length === 1 ? pots[0] : null) : undefined);
+    return pot === undefined || !/\p{L}{2}/u.test(m[1] + (m[3] || '')) ? null : { text: `${m[1].replace(/^(?:i )?(?:spent|paid|used) /i, '')}${m[3] ? ` ${m[3]}` : ''}`, pot };
+  }
   // "Lunch with Sam", not "Lunch With Sam".
   const title = (s) => String(s).replace(/(^|[\s-])(\p{Ll}[^\s-]*)/gu, (m, a, w, at) => (at > 0 && /^(?:with|w\/.*|and|for|at|in|on|of|the|to|a|an|from|by|or)$/.test(w) ? m : a + w[0].toUpperCase() + w.slice(1)));
   /**
@@ -292,6 +299,6 @@ const Sorter = (() => {
     const each = Math.floor(said.amount * 100 / ways + 1e-6) / 100, mine = Math.round((said.amount - each * (ways - 1)) * 100) / 100;
     return { total: said.amount, each, mine, ways, names, text: rest, what: title(said.rest) };
   }
-  return { read, split, easy, lines, fix, budget, title, saving, moneyIn, pick, byRule, byWord, byName, chosen };
+  return { read, split, easy, lines, fix, budget, title, saving, source, moneyIn, pick, byRule, byWord, byName, chosen };
 })();
 if (typeof module !== 'undefined') module.exports = Sorter;
