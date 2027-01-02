@@ -76,9 +76,9 @@
           <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-wallet"/></svg></span>
           <span class="nav-label">Budget</span>
         </div>
-        <div class="nav-item" data-view="goals" role="button" tabindex="0" aria-label="Goals">
-          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></span>
-          <span class="nav-label">Goals</span>
+        <div class="nav-item" data-view="goals" role="button" tabindex="0" aria-label="Savings">
+          <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg></span>
+          <span class="nav-label">Savings</span>
         </div>
       </div>
 
@@ -149,7 +149,7 @@
           type="text"
           class="quick-entry-input"
           id="quick-entry-input"
-          placeholder='Type "12 lunch" or "2400 salary"'
+          placeholder='"12 lunch" or "2400 salary"'
           aria-label="Add an entry or ask a question"
           autocomplete="off"
         >
@@ -253,13 +253,19 @@
           </div>
         </div>
 
+        <!-- Savings: what there is in all, and in each -->
+        <section class="card savings-card" id="home-goals-card" aria-labelledby="home-savings-title">
+          <div class="card-header"><h2 class="card-title" id="home-savings-title">Savings</h2><button class="btn btn-ghost btn-sm" id="btn-savings-open" onclick="App.navigate('goals')">See all <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+          <div id="home-goals"></div>
+        </section>
+
         <section class="card milestones-card" id="milestones-card" aria-labelledby="milestone-title">
           <div class="milestone-head"><div><h2 id="milestone-title">Get set up</h2><p class="milestone-caption">Three steps to a plan you can trust. Each one earns XP.</p></div><span id="milestone-count" class="milestone-count" aria-live="polite">0 / 3</span></div>
           <progress id="milestone-progress" value="0" max="3" aria-label="Setup steps completed"></progress>
           <div class="milestone-list">
             <button type="button" class="milestone-row" data-milestone="records" onclick="App.navigate('transactions')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Record activity</strong><small>At least one entry this month</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
             <button type="button" class="milestone-row" data-milestone="budget" onclick="App.navigate('budget')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Make a plan</strong><small>Set a monthly budget</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
-            <button type="button" class="milestone-row" data-milestone="goals" onclick="App.navigate('goals')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Choose a goal</strong><small>Set any savings target</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            <button type="button" class="milestone-row" data-milestone="goals" onclick="App.navigate('goals')"><span class="milestone-check" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span><strong>Add your savings</strong><small>What you have, or are saving for</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
           </div>
         </section>
 
@@ -318,15 +324,6 @@
           </div>
 
           <div class="dashboard-side">
-
-            <!-- Goals -->
-            <div class="card hidden" id="home-goals-card">
-              <div class="card-header">
-                <div class="card-title">Goals</div>
-                <button class="btn btn-ghost btn-sm" onclick="App.navigate('goals')">See all <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
-              </div>
-              <div class="home-goals" id="home-goals"></div>
-            </div>
 
             <!-- 50/30/20 Rule -->
             <div class="card">
@@ -663,27 +660,25 @@
     <!-- ============================================================
          VIEW: GOALS
          ============================================================ -->
-    <section class="view" id="view-goals" aria-label="Savings goals">
+    <section class="view" id="view-goals" aria-label="Savings">
       <div class="view-body">
         <div class="view-header banner" data-page="goals">
           <div class="banner-words">
-            <div class="view-title">Goals</div>
-            <h2 class="banner-line" id="line-goals">What are you saving for?</h2>
-            <div class="view-subtitle" id="goals-sub">Track your savings targets</div>
+            <div class="view-title">Savings</div>
+            <h2 class="banner-line" id="line-goals">What have you put away?</h2>
+            <div class="view-subtitle" id="goals-sub"></div>
           </div>
           <img class="banner-art" src="./art/page-pig.webp" alt="" width="320" height="320">
           <div class="view-actions">
-            <button class="btn btn-primary" id="btn-add-goal"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> New goal</button>
+            <button class="btn btn-primary" id="btn-add-goal"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add savings</button>
           </div>
         </div>
 
-        <div class="goals-grid" id="goals-grid">
-          <div class="empty-state" style="grid-column:1/-1">
-            <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></div>
-            <div class="empty-state-title">No goals set</div>
-            <div class="empty-state-text">Create savings goals — for an emergency fund, vacation, or any target — and track your progress month by month.</div>
-            <button class="btn btn-primary" id="btn-goals-empty-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Create your first goal</button>
-          </div>
+        <div class="goals-grid" id="goals-grid"></div>
+        <div class="card hidden" id="savings-chart-card"><div class="card-header"><h2 class="card-title">Your savings over time</h2></div><div class="viz" id="chart-savings"></div></div>
+        <div class="card hidden" id="savings-moves-card">
+          <div class="card-header"><h2 class="card-title">In and out</h2></div>
+          <div class="goal-past" id="savings-moves"></div>
         </div>
       </div>
     </section>
@@ -856,7 +851,7 @@
               <span class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-coins"/></svg></span>
               <span class="export-option-body">
                 <span class="export-option-title">Bring in PennyWise+ Finance</span>
-                <span class="export-option-desc">Entries, budgets, goals, rules and categories</span>
+                <span class="export-option-desc">Entries, budgets, savings, rules and categories</span>
               </span>
               <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
             </button>
@@ -867,7 +862,7 @@
                 <div class="export-option-icon"><svg class="i" aria-hidden="true"><use href="#i-hard-drive-download"/></svg></div>
                 <div class="export-option-body">
                   <div class="export-option-title">Export JSON backup</div>
-                  <div class="export-option-desc">Full backup including all transactions, budgets, goals, and settings</div>
+                  <div class="export-option-desc">Full backup including all transactions, budgets, savings, and settings</div>
                 </div>
                 <span class="export-option-arrow"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></span>
               </div>
@@ -1184,7 +1179,7 @@
   <button class="mobile-tab" data-view="transactions"><svg class="i" aria-hidden="true"><use href="#i-arrow-left-right"/></svg>Activity</button>
   <button class="mobile-tab mobile-add" id="btn-tab-add" aria-label="Add transaction"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
   <button class="mobile-tab" data-view="budget"><svg class="i" aria-hidden="true"><use href="#i-wallet"/></svg>Budget</button>
-  <button class="mobile-tab" data-view="goals"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Goals</button>
+  <button class="mobile-tab" data-view="goals"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg>Savings</button>
 </nav>
 
 <!-- FAB (mobile quick add) -->
@@ -1356,40 +1351,40 @@
 <div class="modal-backdrop" id="modal-goal-backdrop" aria-hidden="true">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-goal-title">
     <div class="modal-header">
-      <span class="modal-title" id="modal-goal-title">New savings goal</span>
+      <span class="modal-title" id="modal-goal-title">Add savings</span>
       <button class="btn-icon modal-close" data-modal="goal" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label" for="goal-name">Goal name</label>
-        <input type="text" class="form-input" id="goal-name" placeholder="e.g. Emergency Fund">
+        <label class="form-label" for="goal-name">Name</label>
+        <input type="text" class="form-input" id="goal-name" placeholder="e.g. Bank savings, Cash at home" autocapitalize="words" autocomplete="off">
+        <div class="name-chips" id="goal-names" role="group" aria-label="Names to pick from"></div>
       </div>
+      <div class="form-group">
+        <label class="form-label" for="goal-current">How much is in it now?</label>
+        <input type="number" class="form-input amount-big" id="goal-current" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
+        <div class="form-hint">Count what you saved before, too. It is not counted as income.</div>
+      </div>
+      <details class="more-details" id="goal-more">
+      <summary>Saving toward something? <small>optional</small></summary>
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="goal-target">Target amount</label>
-          <input type="number" class="form-input" id="goal-target" placeholder="10000.00" min="0" step="0.01">
+          <label class="form-label" for="goal-target">How much you want</label>
+          <input type="number" class="form-input" id="goal-target" placeholder="No goal" min="0" step="0.01" inputmode="decimal">
         </div>
         <div class="form-group">
-          <label class="form-label" for="goal-current">Saved so far</label>
-          <input type="number" class="form-input" id="goal-current" placeholder="0.00" min="0" step="0.01" value="0">
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label" for="goal-deadline">Target date (optional)</label>
+          <label class="form-label" for="goal-deadline">By when</label>
           <input type="date" class="form-input" id="goal-deadline">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="goal-monthly">Monthly contribution</label>
-          <input type="number" class="form-input" id="goal-monthly" placeholder="250.00" min="0" step="0.01">
         </div>
       </div>
       <div class="form-group">
+        <label class="form-label" for="goal-monthly">What you plan to put in each month</label>
+        <input type="number" class="form-input" id="goal-monthly" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
+      </div>
+      </details>
+      <div class="form-group">
         <label class="form-label" for="goal-color">Color</label>
-        <div style="display:flex;gap:8px">
-          <input type="color" id="goal-color" value="#5b9bd5" style="width:40px;height:36px;border:none;border-radius:4px;cursor:pointer;background:none">
-          <div style="font-size:var(--text-xs);color:var(--text-muted);align-self:center">Pick a color for this goal</div>
-        </div>
+        <input type="color" id="goal-color" value="#5b9bd5" style="width:48px;height:40px;border:none;border-radius:8px;cursor:pointer;background:none">
       </div>
     </div>
     <div class="modal-footer">
@@ -1414,10 +1409,18 @@
         <button type="button" class="type-toggle-btn active-income" id="contribute-in">Put in</button>
         <button type="button" class="type-toggle-btn" id="contribute-out">Take out</button>
       </div>
+      <div class="form-group hidden" id="contribute-pick">
+        <label class="form-label" for="contribute-pot" id="contribute-pot-label">Which savings?</label>
+        <select class="form-select" id="contribute-pot"></select>
+      </div>
       <div class="form-group">
         <label class="form-label" for="contribute-amount">Amount</label>
         <input type="number" class="form-input amount-big" id="contribute-amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
         <div class="quick-amounts" id="contribute-quick"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="contribute-note">What for? (optional)</label>
+        <input type="text" class="form-input" id="contribute-note" placeholder="e.g. Car repair" autocomplete="off" enterkeyhint="done">
       </div>
       <div class="goal-past" id="contribute-past"></div>
     </div>

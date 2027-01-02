@@ -134,6 +134,21 @@ const Sorter = (() => {
     if (refund) rest = ` ${rest} `.replace(/ (?:a )?(?:refund(?:ed)?|returned)(?: (?:from|for|on|at|by|of))?(?= )/gi, '').trim() || rest;
     return { amount: Math.round(pick.value * 100) / 100, date, type: income ? 'income' : 'expense', refund, rest, tags, pay };
   }
-  return { read, moneyIn, pick, byRule, byWord, byName, chosen };
+  // "Put 100 in savings", "took 50 from emergency fund for the car", "100 to savings", "have 5000 in savings".
+  // Only with a place that is known, so "put 40 gas in car" stays what it is.
+  function saving(typed, pots = []) {
+    const text = ` ${String(typed || '').replace(/\s+/g, ' ').trim()} `, N = '[$£€₦₹¥]?((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)(k)?(?: dollars| bucks)?';
+    const bare = (s) => norm(s).replace(/^(?:my|the|our) /, '').replace(/ (?:savings?|fund|account|pot|jar)$/, ''), money = (m, k) => Math.round(Number(m.replace(/,/g, '')) * (k ? 1000 : 1) * 100) / 100;
+    const place = (s) => { const n = norm(s).replace(/^(?:my|the|our) /, ''), pot = pots.find((p) => norm(p) === n) ?? pots.find((p) => bare(p) === bare(n)); return pot ? { pot } : /^(?:savings?|savings? account)$/.test(n) ? { pot: null } : null; };
+    const at = (s) => { const whole = place(s); if (whole) return { ...whole, note: '' }; const m = s.match(/^(.+?) (?:for|because of|to pay(?: for)?) (.+)$/i), p = m && place(m[1]); return p ? { ...p, note: m[2] } : null; };
+    const verb = (words, preps) => text.match(new RegExp(`^ (?:i )?(?:${words}) ${N} (?:more )?(?:${preps}) (.+?) $`, 'i'));
+    const has = text.match(new RegExp(`^ (?:i )?(?:have|got|already have|already saved) ${N} (?:in|saved in) (.+?) $`, 'i'));
+    if (has && /\b(savings?|bank|fund)\b/i.test(has[3])) return { start: true, name: /^(?:my |the )?savings?$/i.test(has[3]) ? 'Savings' : has[3].replace(/^(?:my|the) /i, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()), amount: money(has[1], has[2]) };
+    const to = verb('put|add|added|move|moved|transfer|transferred|deposit|deposited|save|saved|sent|send', 'to|in|into|for|toward|towards'), from = verb('take|took|withdrew|withdraw|pull|pulled|draw|drew|used?|moved?|transferred', 'from|out of|out from'), m = to || from;
+    const p = m && at(m[3]); if (p) return { way: to ? 1 : -1, amount: money(m[1], m[2]), ...p };
+    const s = text.match(new RegExp(`^ (?:i )?(?:saved?|(?:to |into )?savings?) ${N} $|^ ${N} (?:to |in |into )?(?:my )?(?:savings?|saved) $`, 'i'));
+    return s ? { way: 1, amount: money(s[1] || s[3], s[2] || s[4]), pot: pots.find((x) => /^savings?$/.test(norm(x))) ?? null, note: '' } : null;
+  }
+  return { read, saving, moneyIn, pick, byRule, byWord, byName, chosen };
 })();
 if (typeof module !== 'undefined') module.exports = Sorter;

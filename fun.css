@@ -200,3 +200,15 @@
 .name-chip[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); font-weight: 600; }
 .no-name { color: var(--accent); font-size: var(--text-xs); }
 @media (min-width: 381px) and (max-width: 440px) { .pick small { letter-spacing: -.03em; } .picks { gap: 6px; } }
+
+/* Savings on Home, and the list of moves */
+.savings-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.savings-sum > div:first-child { display: grid; } .savings-sum b { font-size: 2rem; font-weight: 750; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; } .savings-sum small { color: var(--text-secondary); font-size: var(--text-sm); }
+.savings-do { display: flex; gap: 8px; flex: 1 1 220px; max-width: 360px; } .savings-do .btn { flex: 1; min-height: 44px; }
+.savings-list { margin-top: 12px; display: grid; } @media (min-width: 900px) { .savings-list { grid-template-columns: 1fr 1fr; column-gap: 32px; } }
+.savings-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border: 0; border-top: 1px solid var(--border-subtle); background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.savings-row i { width: 12px; height: 12px; border-radius: 50%; flex: none; } .savings-row span { flex: 1; min-width: 0; display: grid; } .savings-row span b { font-weight: 500; overflow-wrap: anywhere; } .savings-row small { color: var(--text-secondary); font-size: var(--text-xs); } .savings-row em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.savings-none p { margin: 0 0 12px; color: var(--text-secondary); } .goal-past span b { color: var(--text-primary); font-weight: 500; }
+.goal-card-actions .btn-secondary { flex: 1; padding-inline: 10px; white-space: nowrap; }
+.view .goals-grid + .card, #savings-moves-card { margin-top: 16px; }
+#home-goals-card { margin-bottom: 20px; }

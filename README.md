@@ -13,10 +13,12 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Rewards** — a rank that grows with the habit: XP, coin ranks from Penny to Platinum, day and week streaks with freezes, three weekly quests, 11 tiered awards and titles. XP comes from keeping records and planning, never from how much you earn or spend. Switch it off in Settings.
 - **Month story** — tap through your month: your regular place, your biggest buy, days with nothing spent and what you kept. It is on Home and in Reports
 - **Reports** — weekly, monthly, quarterly, half-year and yearly summaries, each held against the one before, to print or save as a PDF
+- **Savings** — add each place you keep money, such as the bank or cash at home, with what is already in it. Put in and take out as it happens, with a note if you like, and see one lifetime total and how it changed. Typing “put 100 in emergency fund” works too. A goal is optional
 - **A jar for every goal** — drop coins in and watch it fill, with a trophy and a shower of coins when you get there
 - **Tap an emoji to categorise** — the add form shows the categories you use most, and folds the rest away
 - **Left to spend** — Home leads with what's left of this month's budget and a safe daily amount, with a jar of coins that empties as you spend, beside your rank. The card is green on pace, amber ahead of pace and red over budget
 - **Transaction tracking** — expenses & income with categories, tags, receipts, and smart labels
+- **Names to tap** — the add form offers the names you use most, with the last price, so a coffee is two taps
 - **Name it, sort it, change it** — every expense and income has a name and a category, and you can make a new category while adding it. Tap any entry to change or delete it
 - **Receipt scanning** — take a photo and get the store, date, total and items, each sorted into a category, to check before saving. It is read on your device (English, printed receipts); the first scan loads about 7 MB, then it works offline
 - **Things you bought** — every scanned item, how often and at what price, under Analytics → By name

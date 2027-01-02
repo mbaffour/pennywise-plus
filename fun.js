@@ -58,9 +58,9 @@ const Fun = {
       return r ? `${r.name} is your regular: ${r.times} times this month` : list.length ? `${list.length} ${list.length === 1 ? 'entry' : 'entries'} this month` : 'Every penny, in one place';
     },
     async goals() {
-      const all = (await Goals.getAll()).filter(g => g.targetAmount > 0), saved = all.reduce((s, g) => s + (g.currentAmount || 0), 0), done = all.filter(g => g.currentAmount >= g.targetAmount).length;
-      document.getElementById('goals-sub').textContent = !all.length ? 'Name it, and watch the jar fill up' : done === all.length ? `${done === 1 ? 'Your goal is' : `All ${done} goals are`} reached` : `${done ? `${done} reached, ` : ''}${all.length - done} filling up`;
-      return !all.length ? 'What are you saving for?' : saved > 0 ? `${Utils.fmt(saved)} put away so far` : 'The first coin is the big one';
+      const all = await Goals.getAll(), o = Goals.overview(all);
+      document.getElementById('goals-sub').textContent = !all.length ? 'Money you already have counts too' : [all.length > 1 ? `in ${all.length} places` : '', Goals.thisMonth(o) ? `${Goals.thisMonth(o)} this month` : ''].filter(Boolean).join('. ');
+      return !all.length ? 'What have you put away?' : `${Utils.fmt(o.total)} saved in all`;
     },
     async analytics() {
       const list = await Transactions.getAll(), to = Utils.today(), first = list.reduce((m, t) => t.date < m ? t.date : m, to), from = first > Facts.add(to, -89) ? first : Facts.add(to, -89);

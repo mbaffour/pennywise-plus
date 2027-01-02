@@ -11,7 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NAMES = [
-  'house', 'arrow-left-right', 'wallet', 'target', 'chart-line', 'file-text', 'wand-sparkles',
+  'minus', 'house', 'arrow-left-right', 'wallet', 'target', 'chart-line', 'file-text', 'wand-sparkles',
   'arrow-down-up', 'settings', 'trophy', 'flame', 'sun', 'moon', 'sun-moon', 'download', 'keyboard',
   'plus', 'menu', 'chevron-left', 'chevron-right', 'check', 'x', 'info', 'triangle-alert',
   'circle-check', 'circle-alert', 'lightbulb', 'trending-up', 'trending-down', 'calendar-check',

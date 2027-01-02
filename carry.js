@@ -137,7 +137,7 @@ const Carry = (() => {
       const start = (g) => cents((g.currentAmount || 0) - sumOf(g.contributions)), [b, m, t] = [base && start(base), start(mine), start(theirs)];
       const begin = m === t || b === m ? t : b === t ? m : mineWins ? m : t;
       out.currentAmount = Math.max(0, cents(begin + sumOf(out.contributions)));
-      out.completedAt = out.currentAmount >= out.targetAmount ? [mine.completedAt, theirs.completedAt].filter(Boolean).sort()[0] || at || null : null;
+      out.completedAt = out.targetAmount > 0 && out.currentAmount >= out.targetAmount ? [mine.completedAt, theirs.completedAt].filter(Boolean).sort()[0] || at || null : null;
     }
     if (table === 'repeats') out.last = [mine.last || '', theirs.last || ''].sort().pop() || undefined;
     if (table === 'runs' && (mine.done || theirs.done)) out.done = [mine.done, theirs.done].filter(Boolean).sort()[0];
