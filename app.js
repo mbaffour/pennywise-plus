@@ -1279,11 +1279,41 @@ const QuickEntry = {
       const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.totalIncome - s.totalExpense, pots = Goals.overview(await Goals.getAll()).total;
       return { title: net >= 0 ? `${Utils.fmt(net)} left of this month's money` : `${Utils.fmt(-net)} more out than in this month`, note: `${Utils.fmt(s.totalIncome)} came in, ${Utils.fmt(s.totalExpense)} went out.${pots ? ` ${Utils.fmt(pots)} in savings.` : ''}` };
     }
+    if (/^(?:help|hi|hello|hey|what can i (?:type|say|do|write)(?: here)?|how does this work|examples)$/i.test(q)) return { title: 'Write it the way you would say it', note: '“12 lunch”, “2400 salary”, “rent 1200 every month”, “groceries budget 400”, “put 100 in savings”. Ask “how much on food last month”. Fix with “change lunch to 15”, “delete lunch” or “undo”.' };
     return null;
+  },
+
+  // "Change lunch to 15", "delete lunch", "cancel netflix": done to the latest entry of that name, and it can be undone.
+  async mend(text) {
+    const said = Sorter.fix(text);
+    if (!said || said.do === 'find') return false;
+    const norm = s => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), want = norm(said.what), today = Utils.today(), render = () => Router._render(Router.current || 'dashboard');
+    const inside = (s, w) => ` ${norm(s)}`.includes(` ${w}`) || (w.endsWith('s') && ` ${norm(s)}`.includes(` ${w.slice(0, -1)}`));
+    if (said.do === 'stop') {
+      const going = want ? Repeat.series(await Transactions.getAll(), State.getSetting('repeats', {})).filter(s => inside(s.latest.vendor, want)) : [];
+      if (!going.length) { if (!/\bcancel|unsubscribe|stop/i.test(text) || !want) return false; UI.toast(`Nothing called “${said.what}” repeats`, 'info'); return true; }
+      const before = { ...State.getSetting('repeats', {}) };
+      for (const s of going) await Transactions.stopRepeating(s.id);
+      UI.toast(`${going[0].latest.vendor} will not be added again. What you paid stays`, 'success', 8000, async () => { await State.setSetting('repeats', before); render(); });
+      render(); return true;
+    }
+    const all = (await Transactions.getAll()).sort((a, b) => (want ? b.date.localeCompare(a.date) : 0) || String(b.createdAt).localeCompare(String(a.createdAt)) || b.id - a.id);
+    const past = want ? all.filter(t => t.date <= today) : all, close = t => said.was === undefined || t.amount === said.was;
+    const named = want ? past.filter(t => inside(t.vendor, want)) : past, mine = named.length ? named : past.filter(t => inside(State.getCat(t.categoryId).name, want));
+    const t = mine.find(close) || (said.was === undefined ? null : mine[0]);
+    if (!t) { UI.toast(want ? `No entry called “${said.what}”` : 'There is nothing to change yet', 'info'); return true; }
+    if (said.do === 'delete') { await this.take([t.id]); return true; }
+    if (!(said.amount > 0)) return false;
+    await Transactions.update(t.id, { amount: t.refund || t.amount < 0 ? -Math.abs(said.amount) : said.amount });
+    document.getElementById('quick-entry-confirm').classList.remove('show');
+    UI.toast(`${t.vendor || State.getCat(t.categoryId).name}${t.date === today ? '' : `, ${Utils.fmtDate(t.date, 'short')}`}: ${Utils.fmt(said.amount)}, was ${Utils.fmt(Math.abs(t.amount))}`, 'success', 8000, async () => { await DB.put('transactions', t); render(); });
+    render(); return true;
   },
 
   // "How much did I spend on food last month?" gets an answer, not an entry.
   async ask(text) {
+    const find = Sorter.fix(text);
+    if (find?.do === 'find') text = `how much on ${find.what}${/\b(?:today|yesterday|week|month|year|last|in)\b/i.test(find.what) ? '' : ' this year'}`;
     const told = await this.about(text), today = Utils.today(), saved = told ? null : /^(how much|what|whats|what's)\b(?!.*\b(spen[dt]|last|this)\b).*\bsav(ings|ed)\b/i.test(text) ? Goals.overview(await Goals.getAll()) : null, q = !told && !saved?.total && Ask.read(text, today, Utils.weekBounds(0).start);
     if (!q && !saved?.total && !told) return false;
     const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear(), ov = await Budgets.getOverallProgress(m, y);
@@ -1291,6 +1321,7 @@ const QuickEntry = {
       all: await Transactions.getAll(), categories: State.categories.filter(c => c.id !== 18), sort: Sorter.byWord, today, money: n => Utils.fmt(n), day: d => Utils.fmtDate(d, 'short'), ago: d => Utils.fmtRelative(d),
       budgets: await Budgets.getForMonth(m, y), plan: ov.set ? { budget: ov.budgeted, left: ov.budgeted - ov.spent, due: ov.due, days: Utils.daysInMonth(m, y) - now.getDate() + 1 } : null,
     }));
+    if (a.none && q?.loose) return false;
     const box = document.getElementById('quick-answer'), close = () => { box.classList.add('hidden'); box.innerHTML = ''; };
     box.innerHTML = `<div><strong>${Utils.esc(a.title)}</strong><span>${Utils.esc(a.note)}</span></div>${a.show || a.go ? `<button type="button" class="btn btn-secondary btn-sm" data-open>${a.show ? 'See them' : a.go === 'goals' ? 'Open savings' : 'Open budget'}</button>` : ''}<button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
     box.classList.remove('hidden');
@@ -1307,9 +1338,12 @@ const QuickEntry = {
   },
 
   async handle(text) {
+    document.getElementById('quick-answer').classList.add('hidden');   // the last answer has been read
     // "Put 100 in savings", "took 50 from emergency fund": moved there, and not spent.
     const pots = await Goals.getAll(), move = Sorter.saving(text, pots.map(g => g.name));
     if (move?.start && !pots.length) { Views.Goals._openGoalModal(null, move); return 0; }
+    // Nowhere to put it yet: the first place for savings, with the amount filled in.
+    if (move?.way > 0 && !pots.length) { Views.Goals._openGoalModal(null, { name: 'Savings', amount: move.amount }); return 0; }
     if (move && !move.start && pots.length) {
       const pot = move.pot ? pots.find(g => g.name === move.pot) : pots.length === 1 ? pots[0] : null;
       if (!pot || (move.way < 0 && move.amount > (pot.currentAmount || 0))) { pot ? Views.Goals._openContribute(pot.id, move.way, move.amount, move.note) : Views.Goals.move(move.way, move.amount, move.note); return 0; }
@@ -1334,6 +1368,7 @@ const QuickEntry = {
       Router._render(Router.current);
       return 0;
     }
+    if (await this.mend(text)) return 0;
     const all = await Transactions.getAll(), several = Sorter.lines(text, Utils.today()).map(l => this.parse(l, all)), parsed = several[0];
     // No price: the form opens with what was typed, and asks for it.
     if (!parsed && /\p{L}{2}/u.test(text)) { Views.Transactions.openAdd(text); return 0; }
