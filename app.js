@@ -1248,21 +1248,49 @@ const QuickEntry = {
     const stopWords = new Set(['income','expense','wants','needs','fixed','variable','salary','subscription','groceries','transport']);
     // "2400 salary" is called Salary and "47.50 groceries" Groceries: a plain word is a name when it is the only one.
     const words = said.rest.split(' ').filter(p => /[\p{L}\p{N}]/u.test(p)), named = words.filter(p => !stopWords.has(p.toLowerCase()));
-    const vendor = (named.length ? named : words.filter(p => !/^(income|expense|wants|needs|fixed|variable)$/i.test(p))).join(' ').replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
+    const called = (named.length ? named : words.filter(p => !/^(income|expense|wants|needs|fixed|variable)$/i.test(p))).join(' ');
+    const vendor = Sorter.title(called);
     const { amount, type, tags, refund } = said;
     const categoryId = Sorter.pick({ text: said.rest, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
-    return { amount, refund, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}) };
+    return { amount, refund, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}), ...(said.every && !refund ? { recurring: true, recurringInterval: said.every } : {}) };
+  },
+
+  // Takes entries back, and offers them again.
+  async take(ids) {
+    const gone = (await Promise.all(ids.map(id => DB.get('transactions', id)))).filter(Boolean);
+    for (const t of gone) await Transactions.delete(t.id);
+    const show = () => Router._render(Router.current || 'dashboard');
+    show();
+    UI.toast(gone.length === 1 ? `Taken back: ${gone[0].vendor || State.getCat(gone[0].categoryId).name}, ${Utils.fmt(gone[0].amount)}` : `${gone.length} taken back`, 'info', 6000, async () => { for (const t of gone) await DB.put('transactions', t); show(); });
+  },
+
+  // "What bills are due", "when is rent due", "what's my balance".
+  async about(text) {
+    const q = text.trim().replace(/[?!.]+$/, '').replace(/^(?:(?:show|list) )?(?:my |the )?bills$/i, 'bills due'), due = q.match(/^(?:when(?:['’]?s| is| are)|what(?:['’]?s| is| are)?|which|any|my)?\s*(?:my |the )?(.*?)\s*(?:due|coming up|coming|upcoming)(?: next| soon| this month| this week)?$/i);
+    if (due && (/^(?:when|what|which|any|my|bills?|upcoming)\b/i.test(q) || /bills?/i.test(q))) {
+      const what = due[1].replace(/\b(?:bills?|payments?|things?|are|is|the|my|next)\b/gi, ' ').trim().toLowerCase(), next = Repeat.upcoming(await Transactions.getAll(), Utils.today(), 62, State.getSetting('repeats', {}));
+      const mine = next.filter(x => x.entry.type === 'expense' && (!what || `${x.entry.vendor} ${State.getCat(x.entry.categoryId).name}`.toLowerCase().includes(what)));
+      const list = what ? mine.slice(0, 1) : mine.filter(x => x.date <= Utils.dateKey(new Date(Date.now() + 30 * 864e5))), name = x => x.entry.vendor || State.getCat(x.entry.categoryId).name;
+      if (!list.length) return { title: what ? `Nothing coming up for “${what}”` : 'No bills in the next 30 days', note: 'Write one as “rent 1200 every month on the 1st”.' };
+      return what ? { title: `${name(list[0])} is due ${Utils.fmtDate(list[0].date, 'short')}`, note: `${Utils.fmt(list[0].entry.amount)}, in ${(n => `${n} day${n === 1 ? '' : 's'}`)(Math.round((new Date(`${list[0].date}T12:00`) - new Date(`${Utils.today()}T12:00`)) / 864e5))}` }
+        : { title: `${Utils.fmt(list.reduce((s, x) => s + x.entry.amount, 0))} in the next 30 days`, note: list.slice(0, 6).map(x => `${name(x)} ${Utils.fmt(x.entry.amount)}, ${Utils.fmtDate(x.date, 'short')}`).join(' · ') + (list.length > 6 ? ` · ${list.length - 6} more` : '') };
+    }
+    if (/^(?:what(?:['’]?s| is)? |how much is |show )?(?:my |the )?(?:current )?balance$|^how much (?:money )?do i have(?: left)?$/i.test(q)) {
+      const n = new Date(), s = await Transactions.getSummary(n.getMonth() + 1, n.getFullYear()), net = s.totalIncome - s.totalExpense, pots = Goals.overview(await Goals.getAll()).total;
+      return { title: net >= 0 ? `${Utils.fmt(net)} left of this month's money` : `${Utils.fmt(-net)} more out than in this month`, note: `${Utils.fmt(s.totalIncome)} came in, ${Utils.fmt(s.totalExpense)} went out.${pots ? ` ${Utils.fmt(pots)} in savings.` : ''}` };
+    }
+    return null;
   },
 
   // "How much did I spend on food last month?" gets an answer, not an entry.
   async ask(text) {
-    const today = Utils.today(), saved = /^(how much|what|whats|what's)\b(?!.*\b(spen[dt]|last|this)\b).*\bsav(ings|ed)\b/i.test(text) ? Goals.overview(await Goals.getAll()) : null, q = !saved?.total && Ask.read(text, today, Utils.weekBounds(0).start);
-    if (!q && !saved?.total) return false;
+    const told = await this.about(text), today = Utils.today(), saved = told ? null : /^(how much|what|whats|what's)\b(?!.*\b(spen[dt]|last|this)\b).*\bsav(ings|ed)\b/i.test(text) ? Goals.overview(await Goals.getAll()) : null, q = !told && !saved?.total && Ask.read(text, today, Utils.weekBounds(0).start);
+    if (!q && !saved?.total && !told) return false;
     const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear(), ov = await Budgets.getOverallProgress(m, y);
-    const a = saved?.total ? { title: `${Utils.fmt(saved.total)} saved in all`, note: (await Goals.getAll()).map(g => `${g.name} ${Utils.fmt(g.currentAmount || 0)}`).join(', '), go: 'goals' } : Ask.answer(q, {
+    const a = told || (saved?.total ? { title: `${Utils.fmt(saved.total)} saved in all`, note: (await Goals.getAll()).map(g => `${g.name} ${Utils.fmt(g.currentAmount || 0)}`).join(', '), go: 'goals' } : Ask.answer(q, {
       all: await Transactions.getAll(), categories: State.categories.filter(c => c.id !== 18), sort: Sorter.byWord, today, money: n => Utils.fmt(n), day: d => Utils.fmtDate(d, 'short'), ago: d => Utils.fmtRelative(d),
       budgets: await Budgets.getForMonth(m, y), plan: ov.set ? { budget: ov.budgeted, left: ov.budgeted - ov.spent, due: ov.due, days: Utils.daysInMonth(m, y) - now.getDate() + 1 } : null,
-    });
+    }));
     const box = document.getElementById('quick-answer'), close = () => { box.classList.add('hidden'); box.innerHTML = ''; };
     box.innerHTML = `<div><strong>${Utils.esc(a.title)}</strong><span>${Utils.esc(a.note)}</span></div>${a.show || a.go ? `<button type="button" class="btn btn-secondary btn-sm" data-open>${a.show ? 'See them' : a.go === 'goals' ? 'Open savings' : 'Open budget'}</button>` : ''}<button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
     box.classList.remove('hidden');
@@ -1291,14 +1319,36 @@ const QuickEntry = {
       await Views.Goals._after();
       return 0;
     }
-    const parsed = this.parse(text, await Transactions.getAll());
+    // "Undo", "delete last": the entry made last.
+    if (/^(?:please )?(?:undo|(?:delete|remove|cancel)(?: (?:the |my )?last(?: one| entry)?| that| it)?)(?: (?:that|it|last))?$/i.test(text.trim())) {
+      const last = (await Transactions.getAll()).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)) || y.id - x.id)[0];
+      if (last) await this.take([last.id]); else UI.toast('There is nothing to take back', 'info');
+      return 0;
+    }
+    // "Groceries budget 400" sets a plan for this month.
+    const plan = Sorter.budget(text, State.categories), now = new Date();
+    if (plan) {
+      const m = now.getMonth() + 1, y = now.getFullYear(), was = (await Budgets.getForMonth(m, y)).find(b => b.categoryId === plan.category)?.amount;
+      await Budgets.set(plan.category, plan.amount, m, y);
+      UI.toast(`${plan.category === null ? 'Budget for the month' : `${State.getCat(plan.category).name} budget`}: ${Utils.fmt(plan.amount)}${was ? `, was ${Utils.fmt(was)}` : ''}`, 'success', 7000, async () => { if (was) await Budgets.set(plan.category, was, m, y); else await Budgets.remove(plan.category, m, y); Router._render(Router.current); });
+      Router._render(Router.current);
+      return 0;
+    }
+    const all = await Transactions.getAll(), several = Sorter.lines(text, Utils.today()).map(l => this.parse(l, all)), parsed = several[0];
     // No price: the form opens with what was typed, and asks for it.
     if (!parsed && /\p{L}{2}/u.test(text)) { Views.Transactions.openAdd(text); return 0; }
-    if (!parsed) { UI.toast('Could not parse — try: "47.50 groceries" or "netflix 15.99"', 'warning'); return null; }
-    const id = await Transactions.add(parsed);
-    const cat = State.getCat(parsed.categoryId);
-    const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `${Icon('circle-check')} Added ${parsed.vendor ? `${Utils.esc(parsed.vendor)}, ` : ''}${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`;
+    if (!parsed) { UI.toast('Write what it was and the price, such as "12 lunch"', 'warning'); return null; }
+    // A bill that already comes back by itself must not come back twice.
+    const going = several.some(e => e.recurring) ? Repeat.series(all, State.getSetting('repeats', {})) : [], twice = e => e.recurring && going.some(s => s.latest.type === e.type && s.latest.amount === e.amount && s.latest.vendor.trim().toLowerCase() === e.vendor.toLowerCase());
+    const known = several.filter(twice); known.forEach(e => { e.recurring = false; e.recurringInterval = null; });
+    const ids = [];
+    for (const e of several) ids.push(await Transactions.add(e));
+    if (several.some(e => e.recurring)) await Transactions.applyRecurring();
+    const id = ids[0], cat = State.getCat(parsed.categoryId), confirm = document.getElementById('quick-entry-confirm'), today = Utils.today(), day = d => d === today ? '' : d > today ? `, due ${Utils.fmtDate(d, 'short')}` : ` for ${Utils.fmtDate(d, 'short')}`;
+    const words = several.length > 1 ? `Added ${several.length}: ${several.map(e => `${Utils.esc(e.vendor || State.getCat(e.categoryId).name)} ${Utils.fmt(e.amount)}`).join(', ')}${day(parsed.date)}`
+      : `Added ${parsed.vendor ? `${Utils.esc(parsed.vendor)}, ` : ''}${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${day(parsed.date)}${known.length ? '. It already repeats, so this is one more payment' : parsed.recurring ? `. Repeats ${{ weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month', yearly: 'every year' }[parsed.recurringInterval]}` : ''}`;
+    confirm.innerHTML = `${Icon('circle-check')} <span>${words}</span> ${several.length > 1 ? '' : `<button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`}<button type="button" class="quick-edit" data-undo>Undo</button>`;
+    confirm.querySelector('[data-undo]').onclick = () => { confirm.classList.remove('show'); this.take(ids); };
     confirm.classList.add('show');
     clearTimeout(this._hide);
     this._hide = setTimeout(() => confirm.classList.remove('show'), 8000);
@@ -1848,7 +1898,7 @@ const Router = {
     document.getElementById('sidebar').classList.remove('drawer-open');
     document.getElementById('main-content').scrollTop = 0;
 
-    const titles = { dashboard:'Home', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Savings', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards', challenges:'Challenges' };
+    const titles = { dashboard:'Home', transactions:'Activity', budget:'Budget', analytics:'Analytics', goals:'Savings', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards', challenges:'Challenges' };
     document.getElementById('topbar-title').textContent = titles[view] || 'PennyWise+';
 
     const key = this._key(view);
@@ -2026,7 +2076,7 @@ const Views = {
         const diffDays = Math.floor((new Date() - lastDate) / 86400000);
         const fw = document.getElementById('freshness-warning');
         if (diffDays >= CONFIG.WARN_DAYS_NO_TX) {
-          document.getElementById('freshness-text').textContent = `No transactions in ${diffDays} days — keep your records current.`;
+          document.getElementById('freshness-text').textContent = `Nothing written down for ${diffDays} days. Anything to add?`;
           fw.classList.remove('hidden');
         } else { fw.classList.add('hidden'); }
       }
@@ -2371,7 +2421,7 @@ const Views = {
       this._openModal(null);
       if (typeof name !== 'string' || !name) return;
       const field = document.getElementById('tx-vendor');
-      field.value = name.replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
+      field.value = Sorter.title(name);
       if (Sorter.moneyIn(name)) { this._setType('income'); this._categoriesFor(true); }
       this._guess(); this._names();
     },
@@ -2596,11 +2646,15 @@ const Views = {
 
       document.getElementById('budget-total-budgeted').textContent  = overall.set ? Utils.fmt(overall.budgeted) : '—';
       document.getElementById('budget-total-spent').textContent     = Utils.fmt(overall.spent);
-      document.getElementById('budget-total-remaining').textContent = overall.set ? Utils.fmt(overall.remaining) : '—';
+      document.getElementById('budget-total-remaining').textContent = overall.set ? Utils.fmt(Math.abs(overall.budgeted - overall.spent)) : '—';
+      document.getElementById('budget-left-label').textContent = overall.set && overall.spent > overall.budgeted ? 'Over by' : 'Left';
       // Count today, the way Home does, and only for the month we are in.
       const now = new Date();
       document.getElementById('budget-days-left').textContent       = m === now.getMonth()+1 && y === now.getFullYear() ? Utils.daysLeftInMonth() + 1 : '—';
       document.getElementById('btn-budget-overall').textContent     = overall.set ? 'Edit overall budget' : 'Set overall budget';
+
+      // Last month's plan comes over by itself, so the button is for a month that has none.
+      document.getElementById('btn-budget-copy').classList.toggle('hidden', overall.set || progress.length > 0);
 
       const st = overall.set ? Budgets.mood(overall, m, y) : { mood: 'calm', jar: 0 };
       document.getElementById('budget-overall-wrap').dataset.mood = st.mood;
@@ -2611,7 +2665,7 @@ const Views = {
 
       const list = document.getElementById('budget-list');
       if (!progress.length) {
-        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${Icon('wallet')}</div><div class="empty-state-title">No budgets set</div><div class="empty-state-text">Set budgets for categories to track your spending limits.</div><button class="btn btn-primary" onclick="Views.Budget._openBudgetModal()">Add a category budget</button></div>`;
+        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${Icon('wallet')}</div><div class="empty-state-title">Plan one category</div><div class="empty-state-text">Say how much groceries or eating out may cost in a month, and see what is left. You can also type “groceries budget 400” at the top.</div><button class="btn btn-primary" onclick="Views.Budget._openBudgetModal()">Add a category budget</button></div>`;
         return;
       }
 

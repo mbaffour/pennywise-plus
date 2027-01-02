@@ -52,11 +52,11 @@
         <div class="nav-section-label">Overview</div>
         <div class="nav-item active" data-view="dashboard" role="button" tabindex="0" aria-label="Dashboard">
           <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-house"/></svg></span>
-          <span class="nav-label">Dashboard</span>
+          <span class="nav-label">Home</span>
         </div>
         <div class="nav-item" data-view="transactions" role="button" tabindex="0" aria-label="Transactions">
           <span class="nav-icon"><svg class="i" aria-hidden="true"><use href="#i-arrow-left-right"/></svg></span>
-          <span class="nav-label">Transactions</span>
+          <span class="nav-label">Activity</span>
           <span class="nav-badge hidden" id="nav-badge-tx">0</span>
         </div>
         <div class="nav-item" data-view="challenges" role="button" tabindex="0" aria-label="Challenges">
@@ -379,7 +379,7 @@
       <div class="view-body">
         <div class="view-header banner" data-page="transactions">
           <div class="banner-words">
-            <div class="view-title">Transactions</div>
+            <div class="view-title">Activity</div>
             <h2 class="banner-line" id="line-transactions">Every penny, in one place</h2>
             <div class="view-subtitle" id="tx-count-label">0 transactions</div>
           </div>
@@ -492,7 +492,7 @@
                 <span class="budget-overall-item-value" id="budget-total-spent">$—</span>
               </div>
               <div class="budget-overall-item">
-                <span class="budget-overall-item-label">Remaining</span>
+                <span class="budget-overall-item-label" id="budget-left-label">Left</span>
                 <span class="budget-overall-item-value" id="budget-total-remaining">$—</span>
               </div>
               <div class="budget-overall-item">
@@ -505,7 +505,7 @@
 
         <!-- Category Budgets -->
         <div class="card-header" style="margin-bottom:16px">
-          <h2 class="card-title">Envelopes</h2>
+          <h2 class="card-title">By category</h2>
           <button class="btn btn-secondary btn-sm" id="btn-add-budget"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Category budget</button>
         </div>
         <div class="budget-list" id="budget-list">
