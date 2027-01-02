@@ -206,6 +206,8 @@
           </div>
         </div>
 
+        <div class="month-done hidden" id="month-done" role="status"></div>
+
         <!-- Data Freshness Warning -->
         <div class="notice notice-warning hidden" id="freshness-warning">
           <svg class="i" aria-hidden="true"><use href="#i-triangle-alert"/></svg>
@@ -961,17 +963,13 @@
               <input type="date" class="form-input" id="report-date-to" style="width:160px">
             </div>
           </div>
-          <button class="btn btn-secondary btn-sm" style="margin-top:22px" id="btn-generate-report">Make the report</button>
+          <button class="btn btn-secondary btn-sm" style="margin-top:22px" id="btn-generate-report">Show</button>
           <button class="btn btn-secondary btn-sm hidden" style="margin-top:22px" id="btn-print-report"><svg class="i" aria-hidden="true"><use href="#i-printer"/></svg> Print or save PDF</button>
         </div>
 
         <!-- Report Preview -->
         <div class="report-preview" id="report-preview">
-          <div class="empty-state">
-            <div class="empty-state-icon"><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg></div>
-            <div class="empty-state-title">Want it on paper?</div>
-            <div class="empty-state-text">Pick a type and a period, then make a report you can print or save as a PDF.</div>
-          </div>
+          <p class="muted">One moment…</p>
         </div>
       </div>
     </section>
@@ -1020,7 +1018,7 @@
           <div class="banner-words">
             <div class="view-title">Settings</div>
             <h2 class="banner-line" id="line-settings">Make it yours</h2>
-            <div class="view-subtitle">Colours, sounds and the way it counts</div>
+            <div class="view-subtitle">Colors, sounds and the way it counts</div>
           </div>
           <img class="banner-art" src="./art/page-gear.webp" alt="" width="320" height="320">
         </div>
@@ -1043,7 +1041,7 @@
             </div>
             <div class="settings-row">
               <div>
-                <div class="settings-row-label">Accent colour</div>
+                <div class="settings-row-label">Accent color</div>
                 <div class="settings-row-desc">Primary action color</div>
               </div>
               <div class="accent-presets" id="accent-presets">
