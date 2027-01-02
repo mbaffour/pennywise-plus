@@ -13,7 +13,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Rewards** — a rank that grows with the habit: XP, coin ranks from Penny to Platinum, day and week streaks with freezes, three weekly quests, 11 tiered awards and titles. XP comes from keeping records and planning, never from how much you earn or spend. Switch it off in Settings.
 - **Month story** — tap through your month: your regular place, your biggest buy, days with nothing spent and what you kept. It is on Home and in Reports
 - **Reports** — weekly, monthly, quarterly, half-year and yearly summaries, each held against the one before, to print or save as a PDF
-- **Savings** — add each place you keep money, such as the bank or cash at home, with what is already in it. Put in and take out as it happens, with a note if you like. What you put in comes out of that month’s income. An expense can be paid from any of them: pick it under “Paid from”, or type “car repair 400 from emergency fund”. See one lifetime total and how it changed. Typing “put 100 in emergency fund” works too. A goal is optional
+- **Savings** — add each place you keep money, such as the bank or cash at home, with what is already in it. Put in and take out as it happens, with a note if you like. What you put in comes out of that month’s income. An expense can be paid from any of them: pick it under “Paid from”, or type “car repair 400 from emergency fund”. See one lifetime total and how it changed. Typing “put 100 in emergency fund” works too
 - **A jar for every goal** — drop coins in and watch it fill, with a trophy and a shower of coins when you get there
 - **Tap an emoji to categorise** — the add form shows the categories you use most, and folds the rest away
 - **Left to spend** — Home leads with what's left of this month's budget and a safe daily amount, with a jar of coins that empties as you spend, beside your rank. The card is green on pace, amber ahead of pace and red over budget
@@ -27,6 +27,7 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Analytics** — spending trends, category breakdowns, merchant analysis, daily heatmap
 - **Income vs Spending comparison** — see exactly what you made vs what you spent
 - **Smart insights** — auto-generated observations about your spending patterns
+- **Saving for something** — as many goals as you like, each with what you have and what is left to go. A goal can be kept in one of your accounts, which then shows how much of its money is set aside and how much is free. Move money between them in Put in and Take out, or type “move 200 from bank savings to trip”
 - **Savings goals** — put money in, take it out, see every move, and read what a month it takes to get there in time
 - **Auto-categorization rules** — merchants auto-match to categories
 - **Sorts what you type** — "25 haircut" goes to Personal Care. Your own rules come first, then what you chose last time, then your category names, then a built-in list. It reads "2 pizzas 24", "gas 40 yesterday", "groceries 60 on 12/28" and "20 refund" too

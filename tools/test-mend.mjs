@@ -30,4 +30,6 @@ assert.deepEqual([left(0), left(150), left(-50)].map((t) => t.split(' ')[0]), ['
 const src = (t, pots = ['Savings', 'Emergency fund']) => { const r = S.source(t, pots); return r && `${r.text}|${r.pot}`; };
 assert.deepEqual(['car repair 400 from emergency fund', 'spent 50 from my savings on shoes', 'gift 50 from mom', 'dinner 48 with sam', '400 from savings'].map((t) => src(t)), ['car repair 400|Emergency fund', '50 shoes|Savings', null, null, null]);
 assert.equal(src('shoes 50 from savings', ['Bank', 'Cash at home']), 'shoes 50|null');
+assert.deepEqual(S.transfer('move 1,200 from bank to my trip fund', ['Bank savings', 'Trip']), { from: 'Bank savings', to: 'Trip', amount: 1200 });
+assert.deepEqual(['move 20 from bank to mom', 'took 50 from trip for the car', 'put 20 in trip'].map((t) => S.transfer(t, ['Bank savings', 'Trip'])), [null, null, null]);
 console.log(`ok ${Object.keys(fixes).length + Object.keys(reads).length} ways to fix or find an entry`);

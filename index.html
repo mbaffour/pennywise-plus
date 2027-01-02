@@ -678,7 +678,7 @@
           </div>
         </div>
 
-        <div class="goals-grid" id="goals-grid"></div>
+        <div class="savings-parts" id="goals-grid"></div>
         <section class="card" id="owed-card" aria-labelledby="owed-title"><div class="card-header"><h2 class="card-title" id="owed-title">Who owes who</h2><button type="button" class="btn btn-ghost btn-sm" id="btn-add-owed"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add</button></div><div id="owed-list"></div></section>
         <div class="card hidden" id="savings-chart-card"><div class="card-header"><h2 class="card-title">Your savings over time</h2></div><div class="viz" id="chart-savings"></div></div>
         <div class="card hidden" id="savings-moves-card">
@@ -1361,15 +1361,28 @@
       <button class="btn-icon modal-close" data-modal="goal" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body">
+      <div class="type-toggle">
+        <button type="button" class="type-toggle-btn" id="goal-is-account">An account</button>
+        <button type="button" class="type-toggle-btn" id="goal-is-goal">Saving for something</button>
+      </div>
       <div class="form-group">
-        <label class="form-label" for="goal-name">Name</label>
+        <label class="form-label" for="goal-name" id="goal-name-label">Name</label>
         <input type="text" class="form-input" id="goal-name" placeholder="e.g. Bank savings, Cash at home" autocapitalize="words" autocomplete="off">
         <div class="name-chips" id="goal-names" role="group" aria-label="Names to pick from"></div>
       </div>
+      <div class="form-group hidden" id="goal-aim">
+        <label class="form-label" for="goal-target">How much do you need?</label>
+        <input type="number" class="form-input amount-big" id="goal-target" placeholder="Not sure yet" min="0" step="0.01" inputmode="decimal">
+      </div>
+      <div class="form-group hidden" id="goal-home-row">
+        <label class="form-label" for="goal-home">Which account is it kept in?</label>
+        <select class="form-select" id="goal-home"></select>
+        <div class="form-hint" id="goal-home-hint"></div>
+      </div>
       <div class="form-group">
-        <label class="form-label" for="goal-current">Already saved before</label>
+        <label class="form-label" for="goal-current" id="goal-current-label">How much is in it?</label>
         <input type="number" class="form-input amount-big" id="goal-current" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
-        <div class="form-hint">Money you had already. It does not come out of your income.</div>
+        <div class="form-hint" id="goal-current-hint">Money you had already. It does not come out of your income.</div>
       </div>
       <div class="form-group">
         <label class="form-label" for="goal-now">Put in now</label>
@@ -1377,16 +1390,10 @@
         <div class="form-hint">This comes out of this month’s income.</div>
       </div>
       <details class="more-details" id="goal-more">
-      <summary>Saving toward something? <small>optional</small></summary>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label" for="goal-target">How much you want</label>
-          <input type="number" class="form-input" id="goal-target" placeholder="No goal" min="0" step="0.01" inputmode="decimal">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="goal-deadline">By when</label>
-          <input type="date" class="form-input" id="goal-deadline">
-        </div>
+      <summary>By when, and how much a month <small>optional</small></summary>
+      <div class="form-group">
+        <label class="form-label" for="goal-deadline">By when</label>
+        <input type="date" class="form-input" id="goal-deadline">
       </div>
       <div class="form-group">
         <label class="form-label" for="goal-monthly">What you plan to put in each month</label>
@@ -1428,6 +1435,10 @@
         <label class="form-label" for="contribute-amount">Amount</label>
         <input type="number" class="form-input amount-big" id="contribute-amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
         <div class="quick-amounts" id="contribute-quick"></div>
+      </div>
+      <div class="form-group hidden" id="contribute-other-row">
+        <label class="form-label" for="contribute-other" id="contribute-other-label">Comes from</label>
+        <select class="form-select" id="contribute-other"></select>
       </div>
       <div class="form-group">
         <label class="form-label" for="contribute-note">What for? (optional)</label>
