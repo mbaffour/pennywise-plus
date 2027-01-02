@@ -83,6 +83,10 @@ const Sorter = (() => {
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const WEEKDAY = 'sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?', MONTH = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
   const MONEY_IN = /\b(income|salary|pay ?che(ck|que)|pay ?day|payroll|revenue|freelance|tax refund|reimburse\w*|cash ?back|got paid|paid me|bonus|sold|dividends?)\b|^\+/i;
+  // "20 from mom", "Sam sent me 50", "made 80 babysitting".
+  const WHO = '(?:my |the )?(?:mom|mum|mama|mother|dad|papa|father|parents|grandma|grandpa|aunt|auntie|uncle|sister|brother|wife|husband|boss|work|job|client|friend|roommate)s?';
+  const GIVEN = new RegExp(`\\b(?:sent|gave|paid|lent|owed) me\\b|^(?:i )?(?:earned|made)\\b|\\b(?:wages?|stipend|commission|scholarship|pension)\\b|^(?:i )?(?:got |received )?[$£€₦₹¥]?[\\d.,]+ (?:dollars |bucks )?from ${WHO}$|^from ${WHO} [$£€₦₹¥]?[\\d.,]+$`, 'i');
+  const moneyIn = (text) => MONEY_IN.test(text) || GIVEN.test(text);
   const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const back = (today, n) => { const d = new Date(`${today}T12:00`); d.setDate(d.getDate() - n); return keyOf(d); };
   // The last time that day of the year came round.
@@ -96,7 +100,7 @@ const Sorter = (() => {
   function read(typed, today) {
     let text = ` ${String(typed || '').replace(/\s+/g, ' ').trim()} `, date = null;
     const refund = (/\brefund(ed)?\b/i.test(text) && !/\b(tax(es)?|irs|income)\b/i.test(text)) || /^ (?:i )?returned\b(?!.*\bfees?\b)/i.test(text);
-    const tags = [], income = !refund && MONEY_IN.test(text.trim()) && !(/\btax(es)?\b/i.test(text) && !/refund/i.test(text));
+    const tags = [], income = !refund && moneyIn(text.trim()) && !(/\btax(es)?\b/i.test(text) && !/refund/i.test(text));
     const take = (re, use) => { if (date) return; const m = text.match(re); const found = m && use(m); if (found) { date = found; text = text.replace(m[0], ' '); } };
     text = text.replace(/ #([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)(?= )/gu, (_, tag) => { tags.push(tag); return ''; });
     take(/ (?:the )?day before yesterday(?= )/i, () => back(today, 2)); take(/ (?:yesterday|last night)(?= )/i, () => back(today, 1)); take(/ (?:today|tonight)(?= )/i, () => today);
@@ -126,9 +130,10 @@ const Sorter = (() => {
     let rest = ` ${text.slice(0, pick.at)}${text.slice(pick.end)} `.replace(/\s+/g, ' '), pay = null;
     rest = rest.replace(/ (?:with |by |in |on )?(cash|debit|credit)(?: card)? $/i, (_, way) => { pay = way.toLowerCase(); return ' '; });
     rest = rest.trim().replace(/^(?:i )?(?:spent|paid|bought|got)(?= |$)(?! paid)/i, '').trim().replace(/^(?:on|for|at) /i, '').replace(/ (?:on|for|at|from|to|was|cost)$/i, '').trim();
+    if (income) rest = rest.replace(/^(?:i |we )?(?:got paid|earned|made|received)(?: (?:for|from|by|at|on))?(?= |$)/i, '').trim().replace(/^(.+?) (?:sent|gave|paid|lent|owed) me(?: (?:for|from) (.+))?$/i, (_, who, why) => why || `from ${who}`) || (/\bpaid\b/i.test(rest) ? 'paycheck' : '');
     if (refund) rest = ` ${rest} `.replace(/ (?:a )?(?:refund(?:ed)?|returned)(?: (?:from|for|on|at|by|of))?(?= )/gi, '').trim() || rest;
     return { amount: Math.round(pick.value * 100) / 100, date, type: income ? 'income' : 'expense', refund, rest, tags, pay };
   }
-  return { read, pick, byRule, byWord, byName, chosen };
+  return { read, moneyIn, pick, byRule, byWord, byName, chosen };
 })();
 if (typeof module !== 'undefined') module.exports = Sorter;

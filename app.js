@@ -1234,7 +1234,9 @@ const QuickEntry = {
     if (/\bvariable\b/i.test(text)) fixedVariable = 'variable';
 
     const stopWords = new Set(['income','expense','wants','needs','fixed','variable','salary','subscription','groceries','transport']);
-    const vendor = said.rest.split(' ').filter(p => /[\p{L}\p{N}]/u.test(p) && !stopWords.has(p.toLowerCase())).join(' ').replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
+    // "2400 salary" is called Salary and "47.50 groceries" Groceries: a plain word is a name when it is the only one.
+    const words = said.rest.split(' ').filter(p => /[\p{L}\p{N}]/u.test(p)), named = words.filter(p => !stopWords.has(p.toLowerCase()));
+    const vendor = (named.length ? named : words.filter(p => !/^(income|expense|wants|needs|fixed|variable)$/i.test(p))).join(' ').replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
     const { amount, type, tags, refund } = said;
     const categoryId = Sorter.pick({ text: said.rest, vendor, type, past, rules: Rules._cache, defaults: CONFIG.DEFAULT_RULES, categories: State.categories });
     return { amount, refund, vendor, categoryId, catBy: 'guess', type, needsWants, fixedVariable, tags, date: said.date || Utils.today(), ...(said.pay ? { paymentMethod: said.pay } : {}) };
@@ -1266,11 +1268,13 @@ const QuickEntry = {
 
   async handle(text) {
     const parsed = this.parse(text, await Transactions.getAll());
+    // No price: the form opens with what was typed, and asks for it.
+    if (!parsed && /\p{L}{2}/u.test(text)) { Views.Transactions.openAdd(text); return 0; }
     if (!parsed) { UI.toast('Could not parse — try: "47.50 groceries" or "netflix 15.99"', 'warning'); return null; }
     const id = await Transactions.add(parsed);
     const cat = State.getCat(parsed.categoryId);
     const confirm = document.getElementById('quick-entry-confirm');
-    confirm.innerHTML = `${Icon('circle-check')} Added ${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`;
+    confirm.innerHTML = `${Icon('circle-check')} Added ${parsed.vendor ? `${Utils.esc(parsed.vendor)}, ` : ''}${Utils.fmt(parsed.amount)} ${parsed.type === 'income' ? 'in as' : parsed.refund ? 'back to' : 'to'} ${Utils.esc(cat.icon)} ${Utils.esc(cat.name)}${parsed.date === Utils.today() ? '' : ` for ${Utils.fmtDate(parsed.date, 'short')}`} <button type="button" class="quick-edit" onclick="Views.Transactions.openEdit(${id})">Edit</button>`;
     confirm.classList.add('show');
     clearTimeout(this._hide);
     this._hide = setTimeout(() => confirm.classList.remove('show'), 8000);
@@ -2020,7 +2024,7 @@ const Views = {
       const latest = (isNow ? await Transactions.getAll() : await Transactions.getByYearMonth(m, y)).filter(t => t.date <= today)
         .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 6);
       $('home-recent').innerHTML = latest.map(t => { const c = State.getCat(t.categoryId); return `<button type="button" class="recent-row" onclick="Views.Transactions.openEdit(${Number(t.id)})">
-          <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(c.name)} · ${esc(Utils.fmtRelative(t.date))}</small></span>
+          <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${t.vendor ? esc(c.name) : '<span class="no-name">Add a name</span>'} · ${esc(Utils.fmtRelative(t.date))}</small></span>
           <span class="recent-amount${Utils.comesIn(t) ? ' in' : ''}">${Utils.comesIn(t) ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') || '<p class="muted">No entries in this month.</p>';
 
       // What repeats, and what was written down ahead, in the next 30 days.
@@ -2241,7 +2245,7 @@ const Views = {
         const receipt = t.receiptData ? `<span class="receipt-icon" title="View receipt" data-id="${t.id}">${Icon('receipt')}</span>` : '';
         return `<tr class="tx-row" data-action="edit" data-id="${t.id}">
           <td><span title="${t.date}" style="font-family:var(--font-mono);font-size:var(--text-xs)">${Utils.fmtRelative(t.date)}</span></td>
-          <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor || cat.name)}</span>${receipt}</td>
+          <td><span class="tx-emoji" style="--cat:${Fun.tint(cat.color)}" aria-hidden="true">${Utils.esc(cat.icon)}</span><span class="truncate" style="max-width:160px;display:inline-block" title="${Utils.esc(t.vendor)}">${Utils.esc(t.vendor || cat.name)}</span>${t.vendor ? '' : ' <small class="no-name">Add a name</small>'}${receipt}</td>
           <td><span class="cat-badge" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.name)}</span>${Utils.isRefund(t) ? ' <span class="tag">Refund</span>' : ''}</td>
           <td class="amount-cell ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</td>
           <td><span style="font-size:var(--text-xs);color:var(--text-muted)">${CONFIG.PAYMENT_LABELS[t.paymentMethod]||t.paymentMethod}</span></td>
@@ -2268,7 +2272,7 @@ const Views = {
           <div class="tx-card-icon" style="--cat:${Fun.tint(cat.color)}">${Utils.esc(cat.icon)}</div>
           <div class="tx-card-body">
             <div class="tx-card-vendor">${Utils.esc(t.vendor||cat.name)}</div>
-            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.isRefund(t) ? 'Refund · ' : ''}${Utils.esc(cat.name)}</div>
+            <div class="tx-card-meta">${byDay ? '' : `${Utils.fmtDate(t.date,'short')} · `}${Utils.isRefund(t) ? 'Refund · ' : ''}${t.vendor ? Utils.esc(cat.name) : '<span class="no-name">Add a name</span>'}</div>
           </div>
           <div class="tx-card-amount ${Utils.comesIn(t) ? 'income' : 'expense'}">${this._fmtAmt(t)}</div>
           <button class="btn-icon" data-action="edit" data-id="${t.id}" aria-label="Edit">${Icon('pencil')}</button>
@@ -2336,9 +2340,14 @@ const Views = {
       });
     },
 
-    openAdd() {
+    openAdd(name = '') {
       State.editingTxId = null;
       this._openModal(null);
+      if (typeof name !== 'string' || !name) return;
+      const field = document.getElementById('tx-vendor');
+      field.value = name.replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
+      if (Sorter.moneyIn(name)) { this._setType('income'); this._categoriesFor(true); }
+      this._guess(); this._names();
     },
 
     async openEdit(id) {
@@ -2395,7 +2404,32 @@ const Views = {
       box.closest('.form-group').classList.toggle('hidden', kind === 'refund');
       if (kind === 'refund') { box.checked = false; document.getElementById('tx-recurring-opts').classList.add('hidden'); }
       document.getElementById('tx-pick-label').textContent = kind === 'refund' ? 'Category it goes back to' : 'Category';
-      document.getElementById('tx-vendor').placeholder = kind === 'income' ? 'e.g. Paycheck, Side job, Gift' : 'e.g. Lunch, Rent, Whole Foods';
+      document.getElementById('tx-vendor').placeholder = kind === 'income' ? 'Type a name, such as Salary' : 'Type a name, such as Lunch';
+      document.getElementById('tx-vendor-label').textContent = kind === 'income' ? 'Where is it from?' : 'What was it?';
+      this._names();
+    },
+
+    // Names to tap: the ones used most lately, with what they cost last time, then common ones.
+    _names() {
+      const box = document.getElementById('tx-names'), kind = this._kind, type = kind === 'income' ? 'income' : 'expense', used = new Map(), key = s => s.trim().toLowerCase();
+      for (const t of this._past || []) {
+        if (t.type !== type || !t.vendor?.trim() || Utils.isRefund(t) || t.date > Utils.today()) continue;
+        const k = key(t.vendor), had = used.get(k) || { name: t.vendor.trim(), n: 0, date: '' };
+        had.n += t.date >= Utils.weekBounds(-8).start ? 1 : 0.1;
+        if (t.date >= had.date) Object.assign(had, { name: t.vendor.trim(), date: t.date, amount: t.receiptId ? 0 : Math.abs(t.amount) });
+        used.set(k, had);
+      }
+      const own = [...used.values()].sort((a, b) => b.n - a.n || b.date.localeCompare(a.date)).slice(0, 6);
+      const common = type === 'income' ? ['Salary', 'Paycheck', 'Side job', 'Gift', 'Bonus'] : kind === 'refund' ? [] : ['Groceries', 'Lunch', 'Coffee', 'Gas', 'Rent', 'Phone bill'];
+      const list = [...own, ...common.filter(n => !used.has(key(n))).map(name => ({ name }))].slice(0, Math.max(6, own.length)), now = key(document.getElementById('tx-vendor').value), price = !State.editingTxId && kind !== 'refund';
+      box.innerHTML = list.map((x, i) => `<button type="button" class="name-chip" data-i="${i}" aria-pressed="${key(x.name) === now}">${Utils.esc(x.name)}${price && x.amount ? ` <small>${Utils.fmt(x.amount)}</small>` : ''}</button>`).join('');
+      box.querySelectorAll('button').forEach(b => { b.onclick = () => {
+        const x = list[b.dataset.i], amount = document.getElementById('tx-amount');
+        UI.vendorAutocomplete._take(x.name);
+        // The last price is a start. One that was typed is never changed, one from another name is.
+        if (price && (!amount.value || amount.value === this._priced)) amount.value = this._priced = x.amount ? String(x.amount) : '';
+        if (!amount.value) amount.focus();
+      }; });
     },
 
     // While no category was picked, the shop's name picks it, as it does in the quick box.
@@ -2410,7 +2444,8 @@ const Views = {
 
     _openModal(tx) {
       this._picked = false;
-      Transactions.getAll().then(all => { this._past = all; });
+      this._priced = null;
+      Transactions.getAll().then(all => { this._past = all; this._names(); });
       Transactions.getVendors().then(v => { UI.vendorAutocomplete._vendors = v; });
       document.getElementById('modal-tx-title').textContent = tx ? `Edit ${Utils.isRefund(tx) ? 'refund' : tx.type}` : 'Add an entry';
       document.getElementById('btn-tx-delete').classList.toggle('hidden', !tx);
@@ -2455,7 +2490,10 @@ const Views = {
       UI.tagsWidget.init('tags-input-wrap','tx-tags-input', tx?.tags||[]);
       UI.clearErrors('tx-date-error','tx-amount-error');
       UI.openModal('tx');
-      document.getElementById('tx-amount').focus();
+      // An entry without a name is most likely opened to give it one. Otherwise no keyboard jumps up over an entry being read.
+      if (!tx) document.getElementById('tx-amount').focus();
+      else if (!tx.vendor) document.getElementById('tx-vendor').focus();
+      else document.querySelector('#modal-tx-backdrop .modal-close').focus({ focusVisible: false });
     },
 
     async save() {
@@ -3670,7 +3708,14 @@ const App = {
       view._categoriesFor(now, now ? null : document.getElementById('tx-category').value); view._picked = false; view._guess();
     }; });
 
-    document.getElementById('tx-vendor').addEventListener('input', () => Views.Transactions._guess());
+    document.getElementById('tx-vendor').addEventListener('input', () => { Views.Transactions._guess(); Views.Transactions._names(); });
+    // Return goes on to the name, and from the name it saves.
+    ['tx-amount', 'tx-vendor'].forEach(id => document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
+      e.preventDefault();
+      const name = document.getElementById('tx-vendor');
+      if (id === 'tx-amount' && !name.value.trim()) name.focus(); else Views.Transactions.save();
+    }));
     document.getElementById('tx-category').addEventListener('change', () => { Views.Transactions._picked = true; });
 
     document.getElementById('btn-tx-new-cat').onclick = () => Views.Transactions.addCat();
@@ -3883,13 +3928,27 @@ const App = {
 
       // Register service worker
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(()=>{});
+        this.keepFresh();
       }
     } catch(e) {
       console.error('PennyWise+ init error:', e);
       document.body.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#f2ede4;font-family:monospace;text-align:center"><div><div style="font-size:2em;margin-bottom:16px">⚠</div><div>Failed to start PennyWise+</div><div style="color:#6b6560;margin-top:8px;font-size:0.85em">${e.message}</div><button onclick="location.reload()" style="margin-top:20px;padding:8px 20px;background:#f5a623;color:#000;border:none;border-radius:4px;cursor:pointer;font-family:monospace;font-weight:700">Reload</button></div></div>`;
     }
   },
+};
+
+// A new version shows itself as soon as nothing is being done, instead of after the app is closed and opened twice.
+App.keepFresh = function () {
+  const sw = navigator.serviceWorker; let had = !!sw.controller, waiting = null;
+  const busy = () => document.querySelector('.modal-backdrop.open, dialog[open], .toast-undo, .shortcut-overlay.open') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
+    || document.getElementById('quick-entry-input').value || Router.current === 'import-export';
+  const go = () => { if (busy()) return; clearInterval(waiting); try { sessionStorage.setItem('pw-updated', '1'); } catch { /* only the message is lost */ } location.reload(); };
+  sw.addEventListener('controllerchange', () => { if (!had) { had = true; return; } if (!waiting) { waiting = setInterval(go, 1500); go(); } });
+  sw.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    // An app on the home screen can stay open for days.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  try { if (sessionStorage.getItem('pw-updated')) { sessionStorage.removeItem('pw-updated'); UI.toast('PennyWise+ was updated', 'success'); } } catch { /* fine */ }
 };
 
 // Start the app

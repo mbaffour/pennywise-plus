@@ -149,7 +149,7 @@
           type="text"
           class="quick-entry-input"
           id="quick-entry-input"
-          placeholder='"47.50 groceries" or "food this month?"'
+          placeholder='Type "12 lunch" or "2400 salary"'
           aria-label="Add an entry or ask a question"
           autocomplete="off"
         >
@@ -1202,7 +1202,6 @@
       <button class="btn-icon modal-close" data-modal="tx" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-body" id="modal-tx-body">
-      <button class="btn btn-secondary" type="button" data-scan id="btn-tx-scan"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> Fill in from a receipt photo</button>
       <div class="hidden" id="tx-items"></div>
       <div class="form-group">
           <label class="form-label">Type</label>
@@ -1215,14 +1214,15 @@
 
       <div class="form-group">
         <label class="form-label" for="tx-amount">Amount</label>
-        <input type="number" class="form-input amount-big" id="tx-amount" inputmode="decimal" placeholder="0.00" min="0" step="0.01" required>
+        <input type="number" class="form-input amount-big" id="tx-amount" inputmode="decimal" enterkeyhint="next" placeholder="0.00" min="0" step="0.01" required>
         <div class="form-error hidden" id="tx-amount-error"></div>
       </div>
 
       <div class="form-group autocomplete-wrap">
-        <label class="form-label" for="tx-vendor">Name</label>
-        <input type="text" class="form-input" id="tx-vendor" placeholder="e.g. Lunch, Rent, Whole Foods" autocomplete="off">
+        <label class="form-label" for="tx-vendor" id="tx-vendor-label">What was it?</label>
+        <input type="text" class="form-input" id="tx-vendor" placeholder="Type a name, such as Lunch" autocomplete="off" autocapitalize="words" enterkeyhint="done">
         <div class="autocomplete-list" id="vendor-autocomplete"></div>
+        <div class="name-chips" id="tx-names" role="group" aria-label="Names to pick from"></div>
       </div>
 
       <div class="form-group">
@@ -1257,6 +1257,7 @@
           </div>
         </div>
 
+      <button class="btn btn-secondary" type="button" data-scan id="btn-tx-scan"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> Fill in from a receipt photo</button>
       <details class="more-details" id="tx-more">
       <summary>More details <small>payment, tags, notes</small></summary>
       <div class="form-group">

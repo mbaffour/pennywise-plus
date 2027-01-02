@@ -192,3 +192,11 @@
 .new-cat { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: end; gap: 8px; margin-top: 12px; } .new-cat .form-input { margin-top: 6px; }
 .quick-edit { min-height: 32px; margin: -6px 0; padding: 0 8px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 @media (max-width: 380px) { .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Names to tap when adding an entry */
+.name-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.name-chip { min-height: 40px; padding: 0 14px; border: 1px solid var(--border-medium); border-radius: 999px; background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.name-chip small { color: var(--text-secondary); font-size: var(--text-xs); margin-left: 4px; }
+.name-chip[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); font-weight: 600; }
+.no-name { color: var(--accent); font-size: var(--text-xs); }
+@media (min-width: 381px) and (max-width: 440px) { .pick small { letter-spacing: -.03em; } .picks { gap: 6px; } }
