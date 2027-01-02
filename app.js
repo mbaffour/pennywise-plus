@@ -961,11 +961,11 @@ const Insights = {
       const target = State.getSetting('savingsGoalRate', CONFIG.DEFAULT_SAVINGS_RATE);
       if (totalIncome > 0) {
         if (savingsRate >= target) {
-          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income ${when}, above your ${target}% target.` });
+          items.push({ type:'positive', icon:'sparkles', title:'Great savings rate', body:`You kept ${savingsRate.toFixed(0)}% of income ${when}, above your ${target}% target.` });
         } else if (savingsRate < 0) {
           items.push({ type:'alert', icon:'circle-alert', title:'Spending is above income', body:`You spent ${Utils.fmt(Math.abs(netSavings))} more than you earned ${when}.` });
         } else {
-          items.push({ type:'info', icon:'lightbulb', title:'Savings rate', body:`You saved ${savingsRate.toFixed(0)}% of income. Your goal is ${target}%. ${target - savingsRate > 5 ? `Consider reducing discretionary spending.` : `Getting close!`}` });
+          items.push({ type:'info', icon:'lightbulb', title:'Share of income kept', body:`You kept ${savingsRate.toFixed(0)}% of income. Your goal is ${target}%. ${target - savingsRate > 5 ? `Consider reducing discretionary spending.` : `Getting close!`}` });
         }
       }
 
@@ -1412,6 +1412,7 @@ const QuickEntry = {
   },
 
   async handle(text) {
+    document.getElementById('quick-entry-confirm').classList.remove('show');
     document.getElementById('quick-answer').classList.add('hidden');   // the last answer has been read
     // "Put 100 in savings", "took 50 from emergency fund": moved there, and not spent.
     const pots = await Goals.getAll(), move = Sorter.saving(text, pots.map(g => g.name));
@@ -1998,6 +1999,7 @@ const Router = {
   },
 
   _handle() {
+    document.getElementById('quick-entry-confirm')?.classList.remove('show');   // it was about the last page
     const hash = window.location.hash.replace('#','') || 'dashboard';
     const view = this._routes.includes(hash) ? hash : 'dashboard';
     this._render(view);
@@ -2109,7 +2111,7 @@ const Views = {
       const noIncome = !(totalIncome > 0);
       document.getElementById('stat-savings').textContent = noIncome ? '—' : `${netSavings < 0 ? '−' : ''}${Utils.fmt(netSavings)}`;
       document.getElementById('stat-savings').className   = `stat-value ${noIncome ? '' : netSavings >= 0 ? 'savings' : 'negative'}`;
-      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : `${Math.max(0,savingsRate).toFixed(0)}% saved`;
+      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : `${Math.max(0,savingsRate).toFixed(0)}% kept`;
 
       // Hero: what is left of the plan, or the month's net when there is no plan
       await this._renderHero(period, m, y, summary);
@@ -2362,7 +2364,7 @@ const Views = {
       } else {
         // Without any income entered, what was earned is not known, so nothing was overspent.
         const unknown = !(summary.totalIncome > 0) && summary.totalExpense > 0, net = unknown ? summary.totalExpense : summary.netSavings;
-        $('hero-label').textContent = unknown ? (isCurrent ? 'Spent so far' : 'Spent') : net >= 0 ? 'Net saved' : 'Spent more than earned';
+        $('hero-label').textContent = unknown ? (isCurrent ? 'Spent so far' : 'Spent') : net >= 0 ? (isCurrent ? 'Left so far this month' : 'Left over') : 'Spent more than earned';
         Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
         $('hero-meta').textContent = unknown ? 'No income added for this month yet' : `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} out`;
@@ -2946,10 +2948,10 @@ const Views = {
       const trend = await Analytics.getMonthlyTrend(6);
       const labels = trend.map(t => t.label), titles = trend.map(t => `${t.label} ${t.year}`);
       Views.Dashboard._trend('chart-income-expense', 'trend', trend);
-      Viz.columns('chart-net-savings', { key: 'net', name: 'Net saved by month', labels, titles, fmt: v => (v < 0 ? '−' : '') + Utils.fmt(v), series: [{ name: 'Net saved', tone: v => v < 0 ? 'short' : 'kept', values: trend.map(t => t.net) }] });
+      Viz.columns('chart-net-savings', { key: 'net', name: 'Left over by month', labels, titles, fmt: v => (v < 0 ? '−' : '') + Utils.fmt(v), series: [{ name: 'Left over', tone: v => v < 0 ? 'short' : 'kept', values: trend.map(t => t.net) }] });
       // A month with no income has no savings rate, so it is left out instead of shown as 0%.
       const rated = trend.filter(t => t.income > 0), rate = t => t.net / t.income * 100, pct = v => `${Math.round(v)}%`;
-      if (rated.length > 1) Viz.line('chart-savings-rate', { key: 'rate', name: 'Savings rate', labels: rated.map(t => t.label), titles: rated.map(t => `${t.label} ${t.year}`), values: rated.map(rate), fmt: pct, tick: pct, tone: 'kept' });
+      if (rated.length > 1) Viz.line('chart-savings-rate', { key: 'rate', name: 'Share kept', labels: rated.map(t => t.label), titles: rated.map(t => `${t.label} ${t.year}`), values: rated.map(rate), fmt: pct, tick: pct, tone: 'kept' });
       else document.getElementById('chart-savings-rate').innerHTML = `<p class="muted">${rated.length ? `${pct(rate(rated[0]))} in ${rated[0].label}. A line appears with a second month of income.` : 'Add income to see how much of it you keep.'}</p>`;
     },
 

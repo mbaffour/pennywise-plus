@@ -244,9 +244,9 @@
             <div class="stat-meta"><span class="stat-trend neutral" id="stat-expense-trend">—</span></div>
           </div>
           <div class="stat-card savings">
-            <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg></span> Net saved</div>
+            <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-piggy-bank"/></svg></span> Left over</div>
             <div class="stat-value savings" id="stat-savings">$0.00</div>
-            <div class="stat-meta"><span class="stat-trend neutral" id="stat-savings-rate">—% saved</span></div>
+            <div class="stat-meta"><span class="stat-trend neutral" id="stat-savings-rate">—% kept</span></div>
           </div>
           <div class="stat-card health">
             <div class="stat-label"><span class="stat-icon"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg></span> Health score</div>
@@ -591,13 +591,13 @@
           <div class="analytics-grid">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Net saved by month</div>
+                <div class="card-title">Left over by month</div>
               </div>
               <div id="chart-net-savings"></div>
             </div>
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Savings rate</div>
+                <div class="card-title">Share of income kept</div>
               </div>
               <div id="chart-savings-rate"></div>
             </div>
@@ -1077,8 +1077,8 @@
             </div>
             <div class="settings-row">
               <div>
-                <div class="settings-row-label">Savings target</div>
-                <div class="settings-row-desc">Target % of income to save (for health score)</div>
+                <div class="settings-row-label">Share of income to keep</div>
+                <div class="settings-row-desc">Used for your health score</div>
               </div>
               <div style="display:flex;align-items:center;gap:6px">
                 <input type="number" class="form-input" id="settings-savings-rate" min="0" max="100" value="20" style="width:70px">
