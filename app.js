@@ -1133,7 +1133,7 @@ const UI = {
   $(s) { return document.querySelector(s); },
   $$(s) { return [...document.querySelectorAll(s)]; },
 
-  toast(msg, type = 'info', duration = 3500, undoFn = null) {
+  toast(msg, type = 'info', duration = 3500, undoFn = null, undoWord = 'Undo') {
     const icons = { success:'circle-check', error:'circle-alert', warning:'triangle-alert', info:'info' };
     const stack = document.getElementById('toast-stack');
     // One plain message at a time; an offer to undo and an error keep their place.
@@ -1144,7 +1144,7 @@ const UI = {
     el.innerHTML = `<span class="toast-icon">${Icon(icons[type]||'info')}</span><span class="toast-msg">${Utils.esc(msg)}</span>`;
     if (undoFn) {
       const ub = document.createElement('button');
-      ub.className = 'toast-undo'; ub.textContent = 'Undo';
+      ub.className = 'toast-undo'; ub.textContent = undoWord;
       ub.onclick = () => { undoFn(); el.remove(); };
       el.appendChild(ub);
     }
@@ -1526,8 +1526,10 @@ const QuickEntry = {
     const owed = Owed.read(text, Debts.rows());
     if (owed?.add) { await Debts.put({ who: owed.who, amount: owed.add, note: owed.note }); return 0; }
     if (owed && 'back' in owed) { await Debts.back(owed.who, owed.back); return 0; }
-    // "Undo", "delete last": the entry made last.
-    if (/^(?:please )?(?:undo|(?:delete|remove|cancel)(?: (?:the |my )?last(?: one| entry)?| that| it)?)(?: (?:that|it|last))?$/i.test(text.trim())) {
+    // "Undo" is whatever was done last, and "delete last" the entry made last.
+    if (/^(?:please )?undo(?: (?:that|it|this|the last(?: one| thing)?|last))?$/i.test(text.trim())) { await Past.last(); return 0; }
+    if (/^(?:redo|put it back|undo the undo)$/i.test(text.trim())) { await Past.last(true); return 0; }
+    if (/^(?:please )?(?:(?:delete|remove|cancel)(?: (?:the |my )?last(?: one| entry)?| that| it)?)(?: (?:that|it|last))?$/i.test(text.trim())) {
       const last = (await Transactions.getAll()).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)) || y.id - x.id)[0];
       if (last) await this.take([last.id]); else UI.toast('There is nothing to take back', 'info');
       return 0;
@@ -1714,7 +1716,7 @@ const Devices = {
   // Everything here, each record with the name it keeps on every device.
   async _all() {
     const data = await DB.exportAll(), fresh = Carry.name(data), ops = Object.fromEntries(Object.entries(fresh).filter(([, rows]) => rows.length).map(([s, puts]) => [s, { puts }]));
-    if (Object.keys(ops).length) { await DB.apply(ops); await Categories.refresh(); }
+    if (Object.keys(ops).length) { await Past.quiet(() => DB.apply(ops)); await Categories.refresh(); }
     return data;
   },
 
@@ -1761,7 +1763,7 @@ const Devices = {
       let t;
       try { t = Carry.take(text, data, was, this.name(), Date.now(), this.starts()); }
       catch (e) { if (e.problem === 'backup') return App.importJSON(file); UI.toast(this.WRONG[e.problem] || 'That did not work, and nothing was changed.', 'warning', 7000); if (!e.problem) console.error('Carry', e); return; }
-      await DB.apply(t.ops);
+      await Past.quiet(() => DB.apply(t.ops));   // joined devices are taken apart in their own way, below
       await this._state(t.state);
       await FromFinance._reload(); await App._rollOver(); this.tell();
       const records = async () => { const { settings, exportedAt, ...rest } = await DB.exportAll(); return JSON.stringify(rest); }, after = await records();
@@ -1769,7 +1771,7 @@ const Devices = {
       UI.toast(`${t.from ? `Joined with ${t.from}` : 'Joined'}. ${said || (t.changed ? 'Changes brought in' : 'Everything was up to date')}.`, 'success', 12000, t.changed ? async () => {
         // Going back to before would take along whatever was written since.
         if (await records() !== after) { UI.toast('You have changed something since, so it was not taken back.', 'warning', 6000); return; }
-        await DB.apply(Object.fromEntries(Carry.STORES.map(s => [s, { clear: true, puts: data[s] }])));
+        await Past.quiet(() => DB.apply(Object.fromEntries(Carry.STORES.map(s => [s, { clear: true, puts: data[s] }]))));
         if (was) await this._state(was); else await this.forget();
         await FromFinance._reload(); this.tell(); UI.toast('Taken back', 'info');
       } : null);
@@ -3518,9 +3520,9 @@ const Views = {
         const ok = await UI.confirm('This will permanently erase ALL transactions, budgets, goals, and settings. Export a backup first!\n\nType DELETE to confirm.','Delete all data');
         if (!ok) return;
         const stores = ['transactions','categories','budgets','goals','rules','settings'];
-        for (const s of stores) await DB.clear(s);
-        await Devices.forget();
-        await Categories.init(); await Rules.init(); await State.load();
+        await Past.quiet(async () => { for (const s of stores) await DB.clear(s); await Devices.forget(); await Categories.init(); await Rules.init(); });
+        await Past.forget();   // erased means erased
+        await State.load();
         UI.toast('All data cleared','info'); App.navigate('dashboard');
       };
     },
@@ -4002,7 +4004,7 @@ const App = {
 
   // Repeats that have come round, and last month's budgets, in one message.
   async _rollOver() {
-    const added = await Transactions.applyRecurring(), kept = await Budgets.carry(), said = [];
+    const [added, kept] = await Past.quiet(async () => [await Transactions.applyRecurring(), await Budgets.carry()]), said = [];
     if (added) said.push(`${added} repeating ${added === 1 ? 'entry' : 'entries'} added`);
     if (kept) said.push(said.length ? 'your budgets carried over' : 'Your budgets carried over from last month');
     if (said.length) UI.toast(said.join(', and '), 'info');
@@ -4332,6 +4334,7 @@ const App = {
       if (e.key==='q'||e.key==='Q') { document.getElementById('quick-entry-input').focus(); return; }
       if (e.key==='/')       { e.preventDefault(); const s=document.getElementById('tx-search'); if(s){Router.navigate('transactions');setTimeout(()=>s.focus(),100);} return; }
       if ((e.ctrlKey||e.metaKey) && e.key==='s') { e.preventDefault(); this.exportJSON(); return; }
+      if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z') { e.preventDefault(); if (!document.querySelector('.modal-backdrop.open')) Past.last(e.shiftKey); return; }
       if (e.key==='g'||e.key==='G') {
         gPressed=true; clearTimeout(gTimer);
         gTimer=setTimeout(()=>{gPressed=false;},1000);
@@ -4359,6 +4362,7 @@ const App = {
     try {
       await DB.init();
       Rank.install();
+      await Past.install();
       await Categories.init();
       await Rules.init();
       await State.load();
