@@ -36,6 +36,7 @@ const Owed = (() => {
     if ((m = go(`(?:lent|loaned|lend) ${WHO} ${N}${FOR}`))) return made(m[1], m[2], 1, m[3]);
     if ((m = go(`(?:lent|loaned|lend) ${N} to ${WHO}${FOR}`))) return made(m[2], m[1], 1, m[3]);
     if ((m = go(`(?:still )?owe ${WHO} ${N}${FOR}`))) return made(m[1], m[2], -1, m[3]);
+    if ((m = go(`(?:still )?owed? ${N} to ${WHO}${FOR}`))) return made(m[2], m[1], -1, m[3]);
     if ((m = go(`(?:borrowed|borrow) ${N} from ${WHO}${FOR}`))) return made(m[2], m[1], -1, m[3]);
     // Given back, which only means something for someone on the list.
     const back = (who, amount, way) => { const p = find(who); return p && Math.sign(p.amount) === way && (!amount || num(amount) > 0) ? { back: amount ? num(amount) : null, who: p.who } : null; };

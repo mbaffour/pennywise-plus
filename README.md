@@ -32,6 +32,8 @@ A fully client-side personal finance tracker that keeps all your data private in
 - **Sorts what you type** — "25 haircut" goes to Personal Care. Your own rules come first, then what you chose last time, then your category names, then a built-in list. It reads "2 pizzas 24", "gas 40 yesterday", "groceries 60 on 12/28" and "20 refund" too
 - **Says what you mean** — “rent 1200 every month”, “groceries 82.40 and gas 35”, “groceries budget 400”, “put 100 in savings”. Fix things the same way: “change lunch to 15”, “no that was 45”, “delete lunch”, “cancel netflix”, “undo”. Everything can be undone
 - **Who owes who** — “sam owes me 20 for lunch”, “i owe ama 15”, “sam paid me back”. Kept apart, so it never counts as spending or income
+- **Shared bills** — “dinner 48 split with sam” counts your half, and Sam owes you the other. “Split pizza 40 with 3 people” counts your part
+- **Sums and dates as you say them** — “haircut 30 + 6 tip”, “coffee 4.50 x2”, “rent 900 on the 1st”, “twenty dollars on lunch”
 - **When a month ends** — Home says how it went for a week, and Reports open on that month by themselves
 - **Ask it** — type a question in the box at the top: “how much did I spend on food last month?”, “when did I last go to H-E-B?”, “can I afford 100?”. Answers are worked out on your device
 - **Challenges** — 52 to take on: quiet days, the 52-week climb, eating the pantry, a subscription hunt and four bingo cards. Your entries tick many of them by themselves. Missing a day costs nothing. There is one small money move each day too

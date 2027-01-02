@@ -59,8 +59,11 @@ const cases = {
 };
 for (const [q, want] of Object.entries(cases)) if (says(q) !== want) bad.push(`${q}: got ${says(q)}, want ${want}`);
 assert.deepEqual(bad, []);
-assert.equal(says('can I afford 20?', { ...data, plan: null }), 'Set a monthly budget first');
+assert.equal(says('can I afford 20?', { ...data, plan: null }), 'Yes, $1727.50 is left of what came in this month'); assert.equal(says('can I afford 2000?', { ...data, plan: null }), 'That is more than what is left this month');
 const less = { ...data, all: [...all, t('2027-03-17', -10, 'H-E-B', 2)] };   // a refund
 assert.equal(says('groceries this month?', less), '$40.00 on Groceries this month'); assert.equal(says('how many times did i go to H-E-B this month', less), '1 time on H-E-B this month'); assert.equal(says('when did I last go to H-E-B?', less), 'Yesterday: $50.00 at H-E-B');
 assert.match(Ask.answer(Ask.read('can i afford 1000', today, today), data).note, /\$677\.50 left after \$50\.00 of bills, so it is \$322\.50 too much/);
+const more = { 'did i pay rent?': 'Yes, 03-01: $1200.00', 'have i paid uber': 'Not this month', 'did i buy milk yesterday': 'Yes, 03-16: $4.00', 'what did i buy yesterday': '2 things yesterday, $55.25', 'top categories': 'Housing: $1200.00 this month', 'where did my money go last month?': 'Housing: $1200.00 last month', 'am i overspending': '$677.50 left this month after $50.00 of bills', 'where does my money go': 'Housing: $1200.00 this month', 'am i overspending?': '$677.50 left this month after $50.00 of bills' };
+assert.deepEqual(Object.entries(more).filter(([q, w]) => says(q) !== w).map(([q, w]) => `${q}: got ${says(q)}, want ${w}`), []);
+assert.equal(says('can I afford 20?', { ...data, plan: null, all: data.all.filter((x) => x.type === 'expense') }), 'Set a monthly budget first');
 console.log(`${Object.keys(cases).length} questions checked`);
