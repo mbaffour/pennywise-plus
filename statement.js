@@ -81,6 +81,12 @@ const Statement = (() => {
     const words = (i) => ![map.date, map.amount, map.type, map.category, map.debit, map.credit].includes(i) && !isDate(i) && share(i, (v) => /\p{L}{2}/u.test(v)) > 0.5;
     map.vendor = named ? first([/^(description|merchant|merchant name|payee|vendor)$/i, /\b(description|merchant|payee|vendor|beneficiary)\b/i, /^name$/i, WHO], words) : -1;
     if (map.vendor < 0) map.vendor = idx.filter(words).sort((a, b) => col(b).join('').length - col(a).join('').length)[0] ?? -1;
+    // Venmo, Cash App and mobile money say who it was with in columns of their own.
+    const named1 = (t, not = -1) => idx.find((i) => i !== not && t.test(headers[i].trim()) && col(i).some((v) => /\p{L}{2}/u.test(v))) ?? -1;
+    map.from = named1(/^from(?: name)?$/i); map.to = named1(/^to(?: name)?$/i, map.from); map.note = named1(/^(notes?|ref|reason)$/i);
+    map.people = map.from >= 0 && map.to >= 0;
+    const other = named1(/sender|recipient|receiver/i);
+    if (!map.people && (other >= 0 || (map.vendor >= 0 && /\bid\b/i.test(headers[map.vendor])))) map.vendor = other >= 0 && share(other, (v) => /\p{L}{2}/u.test(v)) > 0.5 && col(other).filter(Boolean).length >= some.length / 2 ? other : map.note >= 0 ? map.note : map.vendor;
     return map;
   }
 
@@ -89,6 +95,7 @@ const Statement = (() => {
   function tidy(raw) {
     let s = String(raw || '').replace(/\s+/g, ' ').trim();
     const keep = s;
+    s = s.replace(/\s[sp]?\d{6,}\scard\s\d{4}$/i, '').replace(/\s[sp]\d+\scard\s\d{4}$/i, '');
     s = s.replace(/^(?:(?:pos|debit|credit|check ?card|visa|recurring|card|ach|external)\s)*(?:purchase|payment|debit|withdrawal)?\s*(?:authorized on \d\d\/\d\d|(?:at|to|from)\b)?\s*(?=\S*[a-z])/i, (m) => (/\b(pos|card|checkcard|visa|ach|purchase|debit|authorized)\b/i.test(m) ? '' : m))
       .replace(/^(?:sq|tst|sp|pp|paypal|ic|py|cko)\s?\*\s?/i, '').replace(/\*[a-z0-9]{5,}$/i, '').replace(/\s(?:ppd|web|ccd|tel) id\b.*$/i, '').replace(/\s?(?:#|no\.?|store)\s?\d+.*$/i, '').replace(/\s\+?[\d-]*\d{3}-\d{4}.*$/, '').replace(/(?:\s(?=\S*\d)[A-Z0-9*-]{5,})+.*$/, '').replace(/\s\d{3,}$/, '').replace(/\s[A-Z]{2}(?: US)?$/, '').replace(/[\s*,-]+$/, '').trim();
     if (s.length < 2) s = keep;
@@ -96,6 +103,8 @@ const Statement = (() => {
   }
 
   const MOVED = /\b(?:transfer (?:to|from)|online transfer|xfer|internal transfer)\b|\b(?:credit ?card|crd|card)\b.*\b(?:payment|pymt|pmt|autopay|epay)\b|\b(?:payment|pymt|pmt) to\b.*\b(?:card|crd)\b|\b(?:amex|american express|discover|capital one|chase|citi\w*|barclay\w*|synchrony|bk of amer\w*)\b.*\b(?:e-?pay\w*|autopay|auto ?pmt|pymt|pmt|ach pmt|payment|crcardpmt)\b/i;
+  // Venmo, Cash App and PayPal: money going to or from the person's own bank.
+  const OWN_MOVE = /^(?:(?:standard|instant) transfer|cash (?:in|out)|general withdrawal(?: - bank account)?|bank deposit to pp account\s*|user initiated withdrawal)$/i;
   const PAID_CARD = /\b(?:payment|autopay|pymt|pmt)\b|thank you/i, EARNED = /\b(?:payroll|salary|direct dep\w*|deposit|interest paid|dividend|dir dep|wages?)\b/i;
 
   // Money back for something bought. Cash back, interest and tax refunds are income; a returned payment is neither.
@@ -103,28 +112,32 @@ const Statement = (() => {
 
   /** Every row as an entry. `plus` is 'out' when a plain number is a purchase, as on a card statement. */
   function read({ rows, sep }, map, plus) {
+    // The one on every row is the person whose file this is; the other one is who it was with.
+    const names = map.people ? rows.flatMap((r) => [r[map.from], r[map.to]]).filter(Boolean) : [], often = (n) => names.filter((x) => x === n).length, me = [...new Set(names)].sort((a, b) => often(b) - often(a))[0], sure = me && often(me) > 1 && often(me) >= rows.filter((r) => r[map.from] || r[map.to]).length;
+    const whoOf = (r) => { if (!map.people) return r[map.vendor]; const from = r[map.from] || '', to = r[map.to] || '', out = money(r[map.amount]) < 0; const who = sure ? (from === me ? to : from) : out ? to || from : rows.some((x) => money(x[map.amount]) < 0) ? from || to : to || from, note = map.note >= 0 ? r[map.note] : ''; return [note, who].filter(Boolean).join(note && who ? ', ' : ''); };
     const order = dayFirst(rows.map((r) => r[map.date]), sep), sided = map.type >= 0 && rows.some((r) => SIDES.test(r[map.type] ?? ''));
     const list = rows.map((r, row) => {
-      const date = dateOf(r[map.date], order), raw = String(r[map.vendor] ?? '').replace(/\s+/g, ' ').trim(), said = { row, date, raw, vendor: tidy(raw), bankCategory: map.category >= 0 ? r[map.category] || '' : '' };
+      const date = dateOf(r[map.date], order), raw = String(whoOf(r) || r.find((c) => OWN_MOVE.test(c)) || '').replace(/\s+/g, ' ').trim(), said = { row, date, raw, vendor: tidy(raw), bankCategory: map.category >= 0 ? r[map.category] || '' : '' };
       if (map.debit >= 0 && map.credit >= 0) {
         const out = money(r[map.debit]), into = money(r[map.credit]);
         return out ? { ...said, amount: Math.abs(out), type: 'expense' } : { ...said, amount: Math.abs(into) || 0, type: 'income' };
       }
       const n = money(r[map.amount]), side = sided ? (r[map.type] ?? '').toLowerCase() : '';
-      return { ...said, n, amount: Math.abs(n) || 0, type: /^(d|e)/.test(side) ? 'expense' : /^(c|i)/.test(side) ? 'income' : undefined };
+      return { ...said, n, amount: Math.abs(n) || 0, type: /^(d|e)/.test(side) ? 'expense' : /^(c|i)/.test(side) ? 'income' : map.people && sure && r[map.from] && r[map.to] && !rows.some((x) => money(x[map.amount]) < 0) ? (r[map.from] === me ? 'expense' : 'income') : undefined };
     });
     const open = list.filter((e) => e.type === undefined && e.amount), up = open.filter((e) => e.n > 0), down = open.filter((e) => e.n < 0);
     // Purchases outnumber everything else, unless the words say that a plain number came in.
     // A card's own word for a purchase settles it.
-    const sale = open.find((e) => rows[e.row].some((c) => /^sale$/i.test(c)));
+    const sale = open.find((e) => rows[e.row].some((c) => /^(sale|purchase)$/i.test(c)));
     const guess = !open.length ? undefined : sale ? (sale.n < 0 ? 'in' : 'out') : up.some((e) => EARNED.test(e.raw)) ? 'in' : down.some((e) => PAID_CARD.test(e.raw) && !up.some((o) => PAID_CARD.test(o.raw))) && up.length >= down.length ? 'out' : up.length > down.length ? 'out' : 'in';
-    const means = plus ?? guess, card = means === 'out' || rows.some((r) => r.some((c) => /^sale$/i.test(c)));
+    const thanks = list.some((e) => e.type === 'income' && /\bpayment\b.*thank/i.test(e.raw));
+    const means = plus ?? guess, card = thanks || means === 'out' || rows.some((r) => r.some((c) => /^(sale|purchase)$/i.test(c)));
     for (const e of open) e.type = (e.n > 0) === (means === 'out') ? 'expense' : 'income';
     // The app's own file writes a refund as an expense with a minus.
     const own = sided && rows.some((r) => /^expense$/i.test(r[map.type] ?? '') && money(r[map.amount]) > 0);
     for (const e of list) {
       e.amount = Math.round(e.amount * 100) / 100;
-      e.skip = !e.date || !e.amount ? 'unread' : MOVED.test(e.raw) || (card && e.type === 'income' && PAID_CARD.test(e.raw)) ? 'moved' : null;
+      e.skip = !e.date || !e.amount ? 'unread' : rows[e.row].some((c) => OWN_MOVE.test(c)) ? 'moved' : MOVED.test(e.raw) || (card && e.type === 'income' && (PAID_CARD.test(e.raw) || rows[e.row].some((c) => /^payment$/i.test(c)))) ? 'moved' : null;
       if (own && e.type === 'expense' ? e.n < 0 : e.type === 'income' && !e.skip && !NOT_BACK.test(e.raw) && !EARNED.test(e.raw) && (card || BACK.test(e.raw))) { e.type = 'expense'; e.refund = true; }
       delete e.n;
     }
