@@ -1,4 +1,4 @@
-const CACHE = 'pennywise-v33-owed';
+const CACHE = 'pennywise-v34-files';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './gamify.js', './receipt.js', './sorter.js', './repeat.js', './owed.js', './receipt.css', './ask.js', './statement.js', './finance-import.js', './charts.js', './charts.css', './art.js', './fun.js', './challenge.js', './carry.js', './fun.css', './art.css', './icons.js', './manifest.json', './logo.png',
   './vendor/inter-latin.woff2', './vendor/inter-latin-ext.woff2',

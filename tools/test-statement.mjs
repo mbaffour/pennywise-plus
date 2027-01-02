@@ -69,4 +69,27 @@ test('a refund is money back, not income', () => {
   assert.equal(here([{ date: '2027-01-06', type: 'income', amount: 12, vendor: 'Target' }]), 'here', 'brought in as income before');
   assert.equal(here([{ date: '2027-01-06', type: 'expense', amount: 12, vendor: 'Target' }]), null, 'the purchase is not the refund');
 });
+test('Venmo, Cash App and mobile money: who it was with, and what for', () => {
+  assert.deepEqual(say(go(`Account Statement - (@me),,,,,,
+Account Activity,,,,,,
+,ID,Datetime,Type,Status,Note,From,To,Amount (total),Amount (tip),Funding Source,Destination
+,123,2027-01-03T12:00:00,Payment,Complete,pizza,Me Myself,Sam Lee,- $12.00,,Venmo balance,
+,124,2027-01-04T12:00:00,Payment,Complete,rent,Ama O,Me Myself,+ $400.00,,,Venmo balance
+,126,2027-01-05T12:00:00,Charge,Complete,tickets,Me Myself,Kofi M,+ $30.00,,,Venmo balance
+,125,2027-01-06T12:00:00,Standard Transfer,Issued,,,,- $300.00,,,My bank`)), ['2027-01-03 -12 pizza, Sam Lee', '2027-01-04 +400 rent, Ama O', '2027-01-05 +30 tickets, Kofi M', '2027-01-06 -300 Standard Transfer (moved)']);
+  assert.deepEqual(say(go(`Transaction ID,Date,Transaction Type,Currency,Amount,Fee,Net Amount,Asset Type,Status,Notes,Name of sender/receiver,Account
+ab1,2027-01-03 12:00:00 CST,Cash Card Debit,USD,-$8.20,$0,-$8.20,,COMPLETE,WENDYS,,Visa Debit
+ab2,2027-01-04 12:00:00 CST,Cash Out,USD,-$50.00,$0,-$50.00,,COMPLETE,,,My bank`)), ['2027-01-03 -8.2 Wendys', '2027-01-04 -50 Cash Out (moved)']);
+  assert.deepEqual(say(go(`TRANSACTION DATE,FROM ACCT,FROM NAME,TRANS. TYPE,AMOUNT,FEES,BAL BEFORE,BAL AFTER,TO NAME,REF
+03-Jan-2027 10:00:00 AM,233,ME M,TRANSFER,50.00,0.50,200,149.5,KOFI M,food
+04-Jan-2027 10:00:00 AM,244,AMA O,TRANSFER,80.00,0,149.5,229.5,ME M,books`)), ['2027-01-03 -50 food, KOFI M', '2027-01-04 +80 books, AMA O']);
+});
+test('a card that calls it a purchase, and a card with two columns', () => {
+  assert.deepEqual(say(go(`Transaction Date,Clearing Date,Description,Merchant,Category,Type,Amount (USD),Purchased By
+01/03/2027,01/04/2027,TARGET 1234 HOUSTON TX,Target,Shopping,Purchase,27.50,Me
+01/02/2027,01/02/2027,ACH DEPOSIT INTERNET TRANSFER,Ach Deposit,Payment,Payment,-90.00,Me`)), ['2027-01-03 -27.5 Target 1234 Houston', '2027-01-02 +90 Deposit Internet Transfer (moved)']);
+  assert.deepEqual(say(go(`Status,Date,Description,Debit,Credit
+Cleared,01/03/2027,COSTCO WHSE #1 HOUSTON TX,120.40,
+Cleared,01/02/2027,"ONLINE PAYMENT, THANK YOU",,-50.00`)), ['2027-01-03 -120.4 Costco Whse', '2027-01-02 +50 Online Payment, Thank You (moved)']);
+});
 console.log(`${n} checks passed`);
