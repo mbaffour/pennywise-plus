@@ -305,6 +305,7 @@ const Utils = {
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
   },
 
+  dateKey: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
   today() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -741,10 +742,10 @@ const Goals = {
   async delete(id) { await DB.delete('goals', id); },
 
   // Money in, or with a minus, out again. More than the target counts too.
-  async addContribution(id, amount) {
+  async addContribution(id, amount, note = '') {
     const g = await DB.get('goals', id), add = Math.round(parseFloat(amount) * 100) / 100;
     if (!g || !add) return null;
-    const move = { date: Utils.today(), amount: add, key: Math.random().toString(36).slice(2) };
+    const move = { date: Utils.today(), amount: add, key: Math.random().toString(36).slice(2), ...(note.trim() ? { note: note.trim() } : {}) };
     await this._move(g, add, [...this.moves(g), move]);
     return { was: g, undo: async () => { const now = await DB.get('goals', id), i = now ? this.moves(now).findIndex(m => m.key === move.key) : -1; if (i >= 0) await this.dropContribution(id, i); } };
   },
@@ -762,7 +763,18 @@ const Goals = {
     const currentAmount = Math.max(0, Math.round(((g.currentAmount || 0) + by) * 100) / 100);
     await DB.put('goals', { ...g, currentAmount, contributions, completedAt: this._reached(g, currentAmount) });
   },
-  _reached(g, now) { return now >= g.targetAmount ? g.completedAt || new Date().toISOString() : null; },
+  _reached(g, now) { return g.targetAmount > 0 && now >= g.targetAmount ? g.completedAt || new Date().toISOString() : null; },
+
+  // In all, this month's moves, and how it grew. What was there from the start counts from the day it was added.
+  overview(list) {
+    const cents = n => Math.round(n * 100) / 100, month = Utils.today().slice(0, 7), sum = (rows) => cents(rows.reduce((s, m) => s + m.amount, 0));
+    const moves = list.flatMap(g => this.moves(g).map((m, i) => ({ ...m, i, pot: g }))).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i), now = moves.filter(m => m.date.startsWith(month));
+    const total = cents(list.reduce((s, g) => s + (g.currentAmount || 0), 0)), by = new Map(), put = (d, n) => by.set(d, (by.get(d) || 0) + n);
+    for (const g of list) { const made = g.createdAt ? Utils.dateKey(new Date(g.createdAt)) : '', first = this.moves(g).reduce((d, m) => m.date < d ? m.date : d, made || Utils.today()); put(first, (g.currentAmount || 0) - sum(this.moves(g))); this.moves(g).forEach(m => put(m.date, m.amount)); }
+    let run = 0; const days = [...by.keys()].sort().map(d => ({ date: d, total: cents(run += by.get(d)) }));
+    return { total, moves, days, in: sum(now.filter(m => m.amount > 0)), out: -sum(now.filter(m => m.amount < 0)) };
+  },
+  thisMonth: o => [o.in ? `${Utils.fmt(o.in)} in` : '', o.out ? `${Utils.fmt(o.out)} out` : ''].filter(Boolean).join(', '),
 
   calcProgress(g) {
     const have = g.currentAmount || 0, pct = g.targetAmount > 0 ? Math.min(100, have / g.targetAmount * 100) : 0;
@@ -923,7 +935,7 @@ const Analytics = {
     const before = (await Transactions.getMonthBefore(month, year)).txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
     score += before > 0 ? (totalExpense <= before ? 15 : 5) : 10;
 
-    // Goal progress (10 pts)
+    // Savings goals (10 pts)
     const goals = await Goals.getAll();
     // A full jar is on track, and one without a date cannot be late.
     const judged = goals.filter(g => Number(g.targetAmount) > 0).map(g => Goals.calcProgress(g)).filter(p => !p.remaining || p.days !== null);
@@ -1244,15 +1256,15 @@ const QuickEntry = {
 
   // "How much did I spend on food last month?" gets an answer, not an entry.
   async ask(text) {
-    const today = Utils.today(), q = Ask.read(text, today, Utils.weekBounds(0).start);
-    if (!q) return false;
+    const today = Utils.today(), saved = /^(how much|what|whats|what's)\b(?!.*\b(spen[dt]|last|this)\b).*\bsav(ings|ed)\b/i.test(text) ? Goals.overview(await Goals.getAll()) : null, q = !saved?.total && Ask.read(text, today, Utils.weekBounds(0).start);
+    if (!q && !saved?.total) return false;
     const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear(), ov = await Budgets.getOverallProgress(m, y);
-    const a = Ask.answer(q, {
+    const a = saved?.total ? { title: `${Utils.fmt(saved.total)} saved in all`, note: (await Goals.getAll()).map(g => `${g.name} ${Utils.fmt(g.currentAmount || 0)}`).join(', '), go: 'goals' } : Ask.answer(q, {
       all: await Transactions.getAll(), categories: State.categories.filter(c => c.id !== 18), sort: Sorter.byWord, today, money: n => Utils.fmt(n), day: d => Utils.fmtDate(d, 'short'), ago: d => Utils.fmtRelative(d),
       budgets: await Budgets.getForMonth(m, y), plan: ov.set ? { budget: ov.budgeted, left: ov.budgeted - ov.spent, due: ov.due, days: Utils.daysInMonth(m, y) - now.getDate() + 1 } : null,
     });
     const box = document.getElementById('quick-answer'), close = () => { box.classList.add('hidden'); box.innerHTML = ''; };
-    box.innerHTML = `<div><strong>${Utils.esc(a.title)}</strong><span>${Utils.esc(a.note)}</span></div>${a.show || a.go ? `<button type="button" class="btn btn-secondary btn-sm" data-open>${a.show ? 'See them' : 'Open budget'}</button>` : ''}<button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
+    box.innerHTML = `<div><strong>${Utils.esc(a.title)}</strong><span>${Utils.esc(a.note)}</span></div>${a.show || a.go ? `<button type="button" class="btn btn-secondary btn-sm" data-open>${a.show ? 'See them' : a.go === 'goals' ? 'Open savings' : 'Open budget'}</button>` : ''}<button type="button" class="btn-icon" data-shut aria-label="Close">${Icon('x')}</button>`;
     box.classList.remove('hidden');
     box.querySelector('[data-shut]').onclick = close;
     const open = box.querySelector('[data-open]');
@@ -1267,6 +1279,18 @@ const QuickEntry = {
   },
 
   async handle(text) {
+    // "Put 100 in savings", "took 50 from emergency fund": moved there, and not spent.
+    const pots = await Goals.getAll(), move = Sorter.saving(text, pots.map(g => g.name));
+    if (move?.start && !pots.length) { Views.Goals._openGoalModal(null, move); return 0; }
+    if (move && !move.start && pots.length) {
+      const pot = move.pot ? pots.find(g => g.name === move.pot) : pots.length === 1 ? pots[0] : null;
+      if (!pot || (move.way < 0 && move.amount > (pot.currentAmount || 0))) { pot ? Views.Goals._openContribute(pot.id, move.way, move.amount, move.note) : Views.Goals.move(move.way, move.amount, move.note); return 0; }
+      const done = await Goals.addContribution(pot.id, move.amount * move.way, move.note), now = await DB.get('goals', pot.id);
+      if (move.way > 0) Fun.flip();
+      Views.Goals._undo(`${Utils.fmt(move.amount)} ${move.way > 0 ? 'put in' : 'taken out of'} ${pot.name}. ${Utils.fmt(now.currentAmount)} in it now`, done?.undo, 'success', 7000);
+      await Views.Goals._after();
+      return 0;
+    }
     const parsed = this.parse(text, await Transactions.getAll());
     // No price: the form opens with what was typed, and asks for it.
     if (!parsed && /\p{L}{2}/u.test(text)) { Views.Transactions.openAdd(text); return 0; }
@@ -1824,7 +1848,7 @@ const Router = {
     document.getElementById('sidebar').classList.remove('drawer-open');
     document.getElementById('main-content').scrollTop = 0;
 
-    const titles = { dashboard:'Home', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Goals', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards', challenges:'Challenges' };
+    const titles = { dashboard:'Home', transactions:'Transactions', budget:'Budget', analytics:'Analytics', goals:'Savings', rules:'Rules', 'import-export':'Import and export', reports:'Reports', settings:'Settings', rewards:'Rewards', challenges:'Challenges' };
     document.getElementById('topbar-title').textContent = titles[view] || 'PennyWise+';
 
     const key = this._key(view);
@@ -1878,7 +1902,7 @@ const Views = {
         Transactions.getByDateRange(`${y}-${String(m).padStart(2,'0')}-01`, `${y}-${String(m).padStart(2,'0')}-${new Date(y,m,0).getDate()}`),
         Budgets.getForMonth(m,y), Goals.getAll()
       ]);
-      const milestoneStatus = { records: monthRecords.length > 0, budget: monthBudgets.some(b=>Number(b.amount)>0), goals: savingsGoals.some(g=>Number(g.targetAmount)>0) };
+      const milestoneStatus = { records: monthRecords.length > 0, budget: monthBudgets.some(b=>Number(b.amount)>0), goals: savingsGoals.length > 0 };
       const count = Object.values(milestoneStatus).filter(Boolean).length;
       document.getElementById('milestone-count').textContent = `${count} / 3`;
       document.getElementById('milestone-progress').value = count;
@@ -2037,9 +2061,11 @@ const Views = {
           <span class="recent-icon" style="--cat:${tint(c.color)}" aria-hidden="true">${esc(c.icon)}</span><span class="recent-main"><b>${esc(t.vendor || c.name)}</b><small>${esc(Utils.fmtRelative(date))}</small></span>
           <span class="recent-amount${Utils.comesIn(t) ? ' in' : ''}">${Utils.comesIn(t) ? '+' : ''}${Utils.fmt(t.amount)}</span></button>`; }).join('') + (coming.length > 5 ? `<p class="muted">and ${coming.length - 5} more</p>` : '');
 
-      const goals = (await Goals.getAll()).filter(g => Number(g.targetAmount) > 0).sort((a, b) => !!a.completedAt - !!b.completedAt).slice(0, 3);
-      $('home-goals-card').classList.toggle('hidden', !goals.length);
-      $('home-goals').innerHTML = goals.map(g => { const p = Goals.calcProgress(g); return `<div class="home-goal">${Charts.ring(56, p.pct, tint(g.color))}<div><b>${esc(g.name)}</b><small>${p.remaining > 0 ? `${Utils.fmt(p.remaining)} to go` : 'Reached'}</small></div></div>`; }).join('');
+      const pots = (await Goals.getAll()).sort((a, b) => (b.currentAmount || 0) - (a.currentAmount || 0)), all = Goals.overview(pots);
+      $('btn-savings-open').classList.toggle('hidden', !pots.length);
+      $('home-goals').innerHTML = pots.length ? `<div class="savings-sum"><div><b>${Utils.fmt(all.total)}</b><small>${Goals.thisMonth(all) ? `${Goals.thisMonth(all)} this month` : 'in all'}</small></div><div class="savings-do"><button type="button" class="btn btn-secondary" onclick="Views.Goals.move(1)">${Icon('plus')} Put in</button><button type="button" class="btn btn-secondary" onclick="Views.Goals.move(-1)"${all.total > 0 ? '' : ' disabled'}>${Icon('minus')} Take out</button></div></div>
+        <div class="savings-list">${pots.slice(0, 4).map(g => { const p = Goals.calcProgress(g); return `<button type="button" class="savings-row" onclick="Views.Goals._openContribute(${Number(g.id)})"><i style="background:${tint(g.color)}"></i><span><b>${esc(g.name)}</b>${g.targetAmount > 0 ? `<small>${p.remaining > 0 ? `${Utils.fmt(p.remaining)} to go` : 'Reached'}</small>` : ''}</span><em>${Utils.fmt(g.currentAmount || 0)}</em></button>`; }).join('')}</div>`
+        : `<div class="savings-none"><p>Add what you already have, in the bank or at home, and see it all in one number.</p><button type="button" class="btn btn-secondary" onclick="Views.Goals._openGoalModal()">${Icon('plus')} Add savings</button></div>`;
     },
 
     // The hero's colour says how the month is going, and the jar holds what is left of the plan.
@@ -2777,47 +2803,69 @@ const Views = {
     async render() { await this.refresh(); },
 
     async refresh() {
-      const goals = await Goals.getAll();
-      const grid  = document.getElementById('goals-grid');
+      const goals = await Goals.getAll(), grid = document.getElementById('goals-grid'), all = Goals.overview(goals), $ = id => document.getElementById(id);
       Fun.headline('goals');
-      if (!goals.length) {
-        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><img class="empty-art jar" src="./art/jar-0.webp" alt="" width="310" height="360"><div class="empty-state-title">No goals set</div><div class="empty-state-text">Create savings goals and track your progress.</div><button class="btn btn-primary" onclick="Views.Goals._openGoalModal()">+ Create First Goal</button></div>`;
-        return;
-      }
-      grid.innerHTML = goals.map(g => {
-        const { pct, remaining } = Goals.calcProgress(g), done = remaining <= 0;
-        const when = done ? 'You did it' : Goals.outlook(g);
+      // Each place the money is, with the two things done to it.
+      grid.innerHTML = goals.length ? goals.map(g => {
+        const aim = g.targetAmount > 0, { pct, remaining } = Goals.calcProgress(g), done = aim && remaining <= 0, have = g.currentAmount || 0, own = Goals.overview([g]);
         return `<div class="goal-card${done ? ' done' : ''}" style="--cat:${Fun.tint(g.color)}">
           <div class="goal-words">
             <div class="goal-name">${Utils.esc(g.name)}</div>
-            <div class="goal-pct">${done ? 'Reached' : `${Math.floor(pct)}%`}</div>
-            <div class="goal-target">${done ? Utils.fmt(g.currentAmount) : `${Utils.fmt(g.currentAmount)} of ${Utils.fmt(g.targetAmount)}`}</div>
-            <div class="goal-when">${done ? '' : `${Utils.fmt(remaining)} to go. `}${when}</div>
+            <div class="goal-pct" style="font-size:min(2.25rem,${(15.5 / Utils.fmt(have).length).toFixed(2)}rem)">${Utils.fmt(have)}</div>
+            ${aim ? `<div class="goal-target">${done ? `Reached ${Utils.fmt(g.targetAmount)}` : `${Math.floor(pct)}% of ${Utils.fmt(g.targetAmount)}`}</div>` : ''}
+            <div class="goal-when">${done ? 'You did it' : aim ? `${Utils.fmt(remaining)} to go. ${Goals.outlook(g)}` : Goals.thisMonth(own) ? `${Goals.thisMonth(own)} this month` : 'Nothing moved this month'}</div>
           </div>
-          ${done ? Fun.art('cup', 'goal-jar') : `<img class="goal-jar" src="${Budgets.jar(pct / 100)}" alt="" width="310" height="360">`}
+          ${done ? Fun.art('cup', 'goal-jar') : `<img class="goal-jar" src="${Budgets.jar(aim ? pct / 100 : all.total > 0 ? Math.max(have > 0 ? .1 : 0, have / all.total) : 0)}" alt="" width="310" height="360">`}
           <div class="goal-card-actions">
-            <button class="btn btn-secondary" onclick="Views.Goals._openContribute(${g.id})">${Icon('coins')} ${done ? 'Money in and out' : 'Drop coins in'}</button>
+            <button class="btn btn-secondary" onclick="Views.Goals._openContribute(${g.id})">${Icon('plus')} Put in</button>
+            <button class="btn btn-secondary" onclick="Views.Goals._openContribute(${g.id}, -1)"${have > 0 ? '' : ' disabled'}>${Icon('minus')} Take out</button>
             <button class="btn btn-ghost" onclick="Views.Goals._openGoalModal(${g.id})" aria-label="Edit ${Utils.esc(g.name)}">${Icon('pencil')}</button>
           </div>
         </div>`;
-      }).join('');
+      }).join('') : `<div class="empty-state" style="grid-column:1/-1"><img class="empty-art jar" src="./art/jar-0.webp" alt="" width="310" height="360"><div class="empty-state-title">Start with what you have</div><div class="empty-state-text">Add each place you keep savings, such as a bank account or cash at home, with what is in it now. After that, put in and take out as it happens.</div><button class="btn btn-primary" onclick="Views.Goals._openGoalModal()">${Icon('plus')} Add savings</button></div>`;
+      const several = goals.length > 1;
+      $('savings-moves-card').classList.toggle('hidden', !all.moves.length);
+      $('savings-moves').innerHTML = `<ul>${all.moves.slice(0, 20).map(m => `<li><span>${[several ? `<b>${Utils.esc(m.pot.name)}</b>` : '', Utils.fmtDate(m.date, 'short'), Utils.esc(m.note || '')].filter(Boolean).join(' · ')}</span><b class="${m.amount > 0 ? 'in' : ''}">${m.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(m.amount))}</b></li>`).join('')}</ul>`;
+      $('savings-chart-card').classList.toggle('hidden', all.days.length < 3);
+      if (all.days.length >= 3) {
+        // One point for each day from the first, so a quiet month takes its room.
+        const at = new Map(all.days.map(d => [d.date, d.total])), days = [], values = [], to = Utils.today();
+        for (let d = new Date(`${all.days[0].date}T12:00`), v = 0, n = 0; Utils.dateKey(d) <= to && n < 4000; d.setDate(d.getDate() + 1), n++) { const k = Utils.dateKey(d); v = at.get(k) ?? v; days.push(k); values.push(v); }
+        if (values.length > 1) Viz.line('chart-savings', { key: 'savings', name: 'Saved in all', tone: 'in', labels: [], titles: days.map(d => Utils.fmtDate(d, 'short')), values, fmt: Utils.money, head: null, step: true });
+      }
     },
 
-    _openGoalModal(id=null) {
+    // From Home and the quick box, where no savings were chosen yet.
+    async move(way, amount = '', note = '') {
+      const list = (await Goals.getAll()).filter(g => way > 0 || g.currentAmount > 0);
+      if (!list.length) { UI.toast(way > 0 ? 'Add your savings first' : 'There is nothing to take out yet', 'info'); return; }
+      const last = list.map(g => ({ g, d: Goals.moves(g).at(-1)?.date || '' })).sort((a, b) => b.d.localeCompare(a.d))[0].g;
+      await this._openContribute(last.id, way, amount, note);
+    },
+
+    _openGoalModal(id=null, start={}) {
       State.editingGoalId = id;
-      document.getElementById('modal-goal-title').textContent = id ? 'Edit Goal' : 'New Savings Goal';
+      document.getElementById('modal-goal-title').textContent = id ? 'Edit savings' : 'Add savings';
       document.getElementById('btn-goal-delete').classList.toggle('hidden', !id);
       document.getElementById('goal-name').value='';
       document.getElementById('goal-target').value='';
-      document.getElementById('goal-current').value='0';
+      document.getElementById('goal-current').value='';
+      document.getElementById('goal-more').open = false;
+      const chips = document.getElementById('goal-names');
+      chips.innerHTML = id ? '' : ['Bank savings', 'Emergency fund', 'Cash at home', 'Retirement'].map(n => `<button type="button" class="name-chip">${n}</button>`).join('');
+      chips.onclick = e => { const b = e.target.closest('button'); if (b) { document.getElementById('goal-name').value = b.textContent; document.getElementById('goal-current').focus(); } };
       document.getElementById('goal-deadline').value='';
       document.getElementById('goal-monthly').value='';
       document.getElementById('goal-color').value='#5b9bd5';
+      if (!id) Goals.getAll().then(all => { const c = ['#5b9bd5','#4caf7d','#f5a623','#b07cc6','#e0708a','#3fb5b5']; document.getElementById('goal-color').value = c[all.length % c.length]; });
+      if (start.name) document.getElementById('goal-name').value = start.name;
+      if (start.amount) document.getElementById('goal-current').value = start.amount;
       if (id) {
         DB.get('goals', id).then(g => {
           if (!g) return;
           document.getElementById('goal-name').value = g.name;
-          document.getElementById('goal-target').value = g.targetAmount;
+          document.getElementById('goal-target').value = g.targetAmount || '';
+          document.getElementById('goal-more').open = g.targetAmount > 0;
           document.getElementById('goal-current').value = g.currentAmount;
           document.getElementById('goal-deadline').value = g.deadline||'';
           document.getElementById('goal-monthly').value = g.monthlyContribution||'';
@@ -2825,12 +2873,13 @@ const Views = {
         });
       }
       UI.openModal('goal');
+      if (!id) document.getElementById('goal-name').focus();
     },
 
     async save() {
       const name = document.getElementById('goal-name').value.trim();
-      const target = parseFloat(document.getElementById('goal-target').value);
-      if (!name || !target || target<=0) { UI.toast('Enter a name and target amount','warning'); return; }
+      const target = parseFloat(document.getElementById('goal-target').value) || 0;
+      if (!name) { UI.toast('Give it a name, such as Bank savings','warning'); document.getElementById('goal-name').focus(); return; }
       const data = {
         name, targetAmount: target,
         currentAmount: parseFloat(document.getElementById('goal-current').value)||0,
@@ -2838,19 +2887,28 @@ const Views = {
         monthlyContribution: parseFloat(document.getElementById('goal-monthly').value)||0,
         color: document.getElementById('goal-color').value||'#5b9bd5',
       };
-      if (data.currentAmount < 0 || data.monthlyContribution < 0) { UI.toast('Amounts cannot be below zero','warning'); return; }
+      if (target < 0 || data.currentAmount < 0 || data.monthlyContribution < 0) { UI.toast('Amounts cannot be below zero','warning'); return; }
       const old = State.editingGoalId && await DB.get('goals', State.editingGoalId);
       data.completedAt = Goals._reached({ ...old, ...data, completedAt: old?.completedAt }, data.currentAmount);
       if (State.editingGoalId) await Goals.update(State.editingGoalId, data);
       else await Goals.add(data);
-      UI.closeModal('goal'); UI.toast('Goal saved','success');
-      await this.refresh();
+      UI.closeModal('goal'); UI.toast(State.editingGoalId ? 'Saved' : `${name} added`,'success');
+      await this._after();
     },
 
-    _openContribute(id) {
+    // The page that is open shows the change.
+    async _after() { await this.refresh(); if (Router.current === 'dashboard') await Views.Dashboard.refresh(); },
+
+    async _openContribute(id, way = 1, amount = '', note = '') {
       State.contributeGoalId = id;
-      document.getElementById('contribute-amount').value = '';
-      this._way(1);
+      const pick = document.getElementById('contribute-pot'), all = await Goals.getAll();
+      document.getElementById('contribute-pick').classList.toggle('hidden', all.length < 2);
+      pick.innerHTML = all.map(g => `<option value="${g.id}">${Utils.esc(g.name)}, ${Utils.fmt(g.currentAmount || 0)}</option>`).join('');
+      pick.value = String(id);
+      pick.onchange = () => { State.contributeGoalId = Number(pick.value); this._way(this._sign); };
+      document.getElementById('contribute-amount').value = amount;
+      document.getElementById('contribute-note').value = note;
+      await this._way(way);
       UI.openModal('contribute');
       document.getElementById('contribute-amount').focus();
     },
@@ -2859,37 +2917,39 @@ const Views = {
       this._sign = way;
       const g = await DB.get('goals', State.contributeGoalId), $ = id => document.getElementById(id);
       if (!g) return;
-      const have = g.currentAmount || 0, left = Math.round((g.targetAmount - have) * 100) / 100, most = way > 0 ? left : have;
-      $('contribute-title').textContent = g.name;
+      const have = g.currentAmount || 0, left = g.targetAmount > 0 ? Math.round((g.targetAmount - have) * 100) / 100 : 0, most = way > 0 ? left : have;
+      $('contribute-title').textContent = `${g.name}, ${Utils.fmt(have)}`;
+      $('contribute-pot-label').textContent = way > 0 ? 'Put it in' : 'Take it out of';
       $('contribute-in').classList.toggle('active-income', way > 0); $('contribute-in').setAttribute('aria-pressed', way > 0);
       $('contribute-out').classList.toggle('active-expense', way < 0); $('contribute-out').setAttribute('aria-pressed', way < 0);
       $('contribute-out').disabled = !(have > 0);
+      if (way < 0 && !(have > 0)) return this._way(1);
       $('btn-contribute-save').textContent = way > 0 ? 'Put in' : 'Take out';
-      $('contribute-quick').innerHTML = [5, 10, 25, 50, 100].filter(v => v < most).slice(0, 4).map(v => `<button type="button" data-v="${v}">${Utils.fmt(v).replace('.00','')}</button>`).join('') + (most > 0 ? `<button type="button" data-v="${most}">${way > 0 ? 'The rest' : 'All of it'}, ${Utils.fmt(most)}</button>` : '');
+      $('contribute-quick').innerHTML = [5, 10, 25, 50, 100].filter(v => v < most || (way > 0 && !(g.targetAmount > 0))).slice(0, 4).map(v => `<button type="button" data-v="${v}">${Utils.fmt(v).replace('.00','')}</button>`).join('') + (most > 0 ? `<button type="button" data-v="${most}">${way > 0 ? 'The rest' : 'All of it'}, ${Utils.fmt(most)}</button>` : '');
       $('contribute-quick').onclick = e => { const b = e.target.closest('button'); if (b) $('contribute-amount').value = b.dataset.v; };
       const moves = Goals.moves(g).map((m, i) => ({ ...m, i })).reverse();
-      $('contribute-past').innerHTML = moves.length ? `<div class="form-label">So far</div><ul>${moves.slice(0, 30).map(m => `<li><span>${Utils.fmtDate(m.date)}</span><b class="${m.amount > 0 ? 'in' : ''}">${m.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(m.amount))}</b><button type="button" class="btn-icon" data-i="${m.i}" aria-label="Remove ${Utils.fmt(Math.abs(m.amount))} of ${Utils.fmtDate(m.date)}">${Icon('x')}</button></li>`).join('')}</ul>` : '';
+      $('contribute-past').innerHTML = moves.length ? `<div class="form-label">So far</div><ul>${moves.slice(0, 30).map(m => `<li><span>${Utils.fmtDate(m.date)}${m.note ? ` · ${Utils.esc(m.note)}` : ''}</span><b class="${m.amount > 0 ? 'in' : ''}">${m.amount > 0 ? '+' : '−'}${Utils.fmt(Math.abs(m.amount))}</b><button type="button" class="btn-icon" data-i="${m.i}" aria-label="Remove ${Utils.fmt(Math.abs(m.amount))} of ${Utils.fmtDate(m.date)}">${Icon('x')}</button></li>`).join('')}</ul>` : '';
       $('contribute-past').onclick = async e => {
         const b = e.target.closest('button'); if (!b) return;
         const done = await Goals.dropContribution(g.id, Number(b.dataset.i));
-        this._undo('Taken off the list', done?.undo); await this._way(this._sign); await this.refresh();
+        this._undo('Taken off the list', done?.undo); await this._way(this._sign); await this._after();
       };
     },
 
     // Each Undo takes back its own change only, whatever came after it.
     _undo(words, undo, type = 'info', ms = 5000) {
-      if (undo) UI.toast(words, type, ms, async () => { await undo(); await this.refresh(); if (State.contributeGoalId) await this._way(this._sign); });
+      if (undo) UI.toast(words, type, ms, async () => { await undo(); await this._after(); if (State.contributeGoalId) await this._way(this._sign); });
     },
 
     async saveContribution() {
       const amt = parseFloat(document.getElementById('contribute-amount').value), id = State.contributeGoalId, before = await DB.get('goals', id);
       if (!amt || amt <= 0) { UI.toast('Enter a valid amount','warning'); return; }
       if (this._sign < 0 && amt > (before?.currentAmount || 0)) { UI.toast(`There is ${Utils.fmt(before?.currentAmount || 0)} in it`, 'warning'); return; }
-      const done = await Goals.addContribution(id, amt * this._sign), was = done?.was || {}, g = await DB.get('goals', id), full = g && this._sign > 0 && g.currentAmount >= g.targetAmount && !(was.currentAmount >= was.targetAmount);
+      const done = await Goals.addContribution(id, amt * this._sign, document.getElementById('contribute-note').value), was = done?.was || {}, g = await DB.get('goals', id), full = g && g.targetAmount > 0 && this._sign > 0 && g.currentAmount >= g.targetAmount && !(was.currentAmount >= was.targetAmount);
       UI.closeModal('contribute');
-      this._undo(full ? `${g.name} is full. You did it!` : `${Utils.fmt(amt)} ${this._sign > 0 ? 'in' : 'out of'} the ${g?.name || 'goal'} jar`, done?.undo, 'success', full ? 7000 : 5000);
+      this._undo(full ? `${g.name} is full. You did it!` : `${Utils.fmt(amt)} ${this._sign > 0 ? 'put in' : 'taken out of'} ${g?.name || 'savings'}. ${Utils.fmt(g?.currentAmount || 0)} in it now`, done?.undo, 'success', full ? 7000 : 5000);
       if (full) { Fun.rain(); Rank.chime(3); } else if (this._sign > 0) Fun.flip();
-      await this.refresh();
+      await this._after();
     },
   },
 
@@ -3780,11 +3840,15 @@ const App = {
 
     // Goal buttons
     document.getElementById('btn-add-goal').onclick       = () => Views.Goals._openGoalModal();
-    document.getElementById('btn-goals-empty-add').onclick = () => Views.Goals._openGoalModal();
     document.getElementById('btn-goal-save').onclick      = () => Views.Goals.save();
     document.getElementById('contribute-in').onclick = () => Views.Goals._way(1);
     document.getElementById('contribute-out').onclick = () => Views.Goals._way(-1);
     document.getElementById('btn-contribute-save').onclick = () => Views.Goals.saveContribution();
+    [['goal-name', 'goal-current'], ['goal-current'], ['contribute-amount'], ['contribute-note']].forEach(([id, next]) => document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      if (next && !document.getElementById(next).value) document.getElementById(next).focus(); else if (id.startsWith('goal')) Views.Goals.save(); else Views.Goals.saveContribution();
+    }));
     document.getElementById('btn-goal-delete').onclick    = async () => {
       const was = await DB.get('goals', State.editingGoalId);
       await Goals.delete(State.editingGoalId);

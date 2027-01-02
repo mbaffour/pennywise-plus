@@ -68,6 +68,13 @@ test('a repeating bill added on both devices is there once, and goes on once', (
   fresh(A, B); A.spend('Rent', 900, { recurring: true, recurringInterval: 'monthly', seriesId: 's1' }); both(A, B); A.repeat('2027-02-06'); B.repeat('2027-02-07'); assert.equal(B.find('Rent').length, 2); both(A, B); agree(A, B); assert.equal(A.find('Rent').length, 2);
   A.repeat('2027-03-06'); pass(A, B); B.repeat('2027-03-07'); assert.equal(B.find('Rent').length, 3); B.set('repeats', { ...B.setting('repeats'), s1: { ...B.setting('repeats').s1, stopped: true } }); both(A, B); A.repeat('2027-04-08'); assert.equal(A.find('Rent').length, 3, 'stopped there is stopped here');
 });
+test('savings without a goal add up on both devices, notes and all, and are never "reached"', () => {
+  const move = (d, amount, note) => { const g = d.data.goals[0]; d.edit('goals', g.id, { currentAmount: g.currentAmount + amount, contributions: [...g.contributions, { date: '2027-01-05', amount, note, key: String(tick()) }] }); };
+  fresh(A, B); A.put('goals', { name: 'Bank savings', targetAmount: 0, currentAmount: 5000, contributions: [], createdAt: iso(), completedAt: null }); both(A, B);
+  move(A, -200, 'Car repair'); move(B, 50, 'Gift'); both(A, B); agree(A, B);
+  const g = B.data.goals[0]; assert.equal(g.currentAmount, 4850); assert.equal(g.completedAt, null); assert.deepEqual(g.contributions.map((c) => c.note).sort(), ['Car repair', 'Gift']);
+});
+
 test('used apart first: the same purchase, goal and bill are one, two coffees stay two', () => {
   for (const order of [0, 1, 2]) {
     fresh(A, B); for (const [d, s] of [[A, 'sa'], [B, 'sb']]) { d.spend('Shop', 31.5); d.spend('Netflix', 15, { recurring: true, recurringInterval: 'monthly', seriesId: s }); d.put('goals', { name: 'Trip', targetAmount: 200, currentAmount: 0, contributions: [], createdAt: iso() }); d.put('categories', { name: d === A ? 'Pets' : 'pets', isCustom: true }); }
