@@ -167,8 +167,8 @@ const Fun = {
       const drop = Facts.drop(exp, (await Transactions.getMonthBefore(m, y)).txs);
       if (drop) { const c = State.getCat(drop.id); s.push({ c: '#1d6b8f', art: big(c.icon), k: 'Down the most', t: c.name, d: `${fmt(drop.less)} less than ${running ? 'at this point last month' : 'the month before'}.` }); }
       if (income > 0) {
-        const net = income - spent, share = net / income;
-        s.push(net >= 0 ? { c: '#17684c', art: `<img src="./art/jar-${Utils.clamp(Math.round(share * 10), net > 0 ? 1 : 0, 10)}.webp" alt="" width="310" height="360">`, k: 'You kept', t: `${Math.round(share * 100)}%`, d: `${fmt(net)} of the ${fmt(income)} that came in.` }
+        const net = income - spent, share = net / income, put = Goals.fromIncome(await Goals.getAll(), `${ym}-01`, end);
+        s.push(net >= 0 ? { c: '#17684c', art: `<img src="./art/jar-${Utils.clamp(Math.round(share * 10), net > 0 ? 1 : 0, 10)}.webp" alt="" width="310" height="360">`, k: 'You kept', t: `${Math.round(share * 100)}%`, d: `${fmt(net)} of the ${fmt(income)} that came in${put > 0 && put <= net ? `, and ${fmt(put)} of it is in savings` : ''}.` }
           : { c: '#a8326b', art: '<img src="./art/jar-0.webp" alt="" width="310" height="360">', k: 'More went out than came in', t: fmt(-net), d: `${fmt(income)} in, ${fmt(spent)} out. ${running ? 'There is still time to turn it.' : 'The next month starts fresh.'}` });
       }
       const d = Rank.data;

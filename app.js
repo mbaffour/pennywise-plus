@@ -920,8 +920,8 @@ const Analytics = {
     for (let i = months - 1; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const m = d.getMonth() + 1, y = d.getFullYear();
-      const { totalExpense, totalIncome, netSavings, savingsRate, saved, left } = await Transactions.getSummary(m, y);
-      result.push({ month: m, year: y, label: d.toLocaleDateString('en-US',{month:'short'}), income: totalIncome, expense: totalExpense, net: netSavings, savingsRate, saved, left });
+      const { totalExpense, totalIncome, netSavings, savingsRate, saved, paid, left } = await Transactions.getSummary(m, y);
+      result.push({ month: m, year: y, label: d.toLocaleDateString('en-US',{month:'short'}), income: totalIncome, expense: totalExpense, net: netSavings, savingsRate, put: Math.round((saved - paid) * 100) / 100, left });
     }
     return result;
   },
@@ -2170,7 +2170,7 @@ const Views = {
         document.getElementById('weekly-summary-card').classList.add('hidden');
       }
 
-      const { totalExpense, totalIncome, netSavings, savingsRate, saved, left } = summary;
+      const { totalExpense, totalIncome, netSavings, savingsRate, saved, paid, left } = summary;
       // These badges are computed from existing records. No new data, history or spending incentives.
       const [monthRecords, monthBudgets, savingsGoals] = await Promise.all([
         Transactions.getByDateRange(`${y}-${String(m).padStart(2,'0')}-01`, `${y}-${String(m).padStart(2,'0')}-${new Date(y,m,0).getDate()}`),
@@ -2207,7 +2207,12 @@ const Views = {
       const noIncome = !(totalIncome > 0);
       document.getElementById('stat-savings').textContent = noIncome ? '—' : `${left < 0 ? '−' : ''}${Utils.fmt(Math.abs(left))}`;
       document.getElementById('stat-savings').className   = `stat-value ${noIncome ? '' : left >= 0 ? 'savings' : 'negative'}`;
-      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : saved > 0 ? `${Utils.fmt(saved)} went to savings` : saved < 0 ? `${Utils.fmt(-saved)} came from savings` : `${Math.max(0,savingsRate).toFixed(0)}% kept`;
+      document.getElementById('stat-savings-rate').textContent = noIncome ? 'Add income to see this' : left < 0 ? 'More than came in' : `${Math.round(left / totalIncome * 100)}% of your income`;
+      // Income, less what was spent, less this, is what is left.
+      const put = Math.round((saved - paid) * 100) / 100, inAll = Goals.overview(await Goals.getAll()).total;
+      document.getElementById('stat-put-label').textContent = put < 0 ? 'From savings' : 'To savings';
+      document.getElementById('stat-put').textContent = Utils.fmt(Math.abs(put));
+      document.getElementById('stat-put-note').textContent = saved > 0 && paid > 0 ? `${Utils.fmt(saved)} in, ${Utils.fmt(paid)} used` : inAll > 0 ? `${Utils.fmt(inAll)} in all` : 'Nothing put away yet';
 
       // Hero: what is left of the plan, or the month's net when there is no plan
       await this._renderHero(period, m, y, summary);
@@ -2280,7 +2285,7 @@ const Views = {
       const compWrap = document.getElementById('comparison-table-wrap');
       const curYM = `${y}-${String(m).padStart(2,'0')}`;
       compWrap.innerHTML = trendData.length ? `<table class="comparison-table">
-        <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Kept</th><th>Rate</th></tr></thead>
+        <thead><tr><th>Month</th><th>Income</th><th>Spent</th>${trendData.some(t => t.put) ? '<th>Savings</th>' : ''}<th>Left</th></tr></thead>
         <tbody>${trendData.map(t=>{
           const ym=`${t.year}-${String(t.month).padStart(2,'0')}`;
           const isCur = ym===curYM;
@@ -2288,8 +2293,8 @@ const Views = {
             <td>${t.label} ${t.year}</td>
             <td class="is-income">${Utils.fmt(t.income)}</td>
             <td class="is-expense">${Utils.fmt(t.expense)}</td>
-            <td class="${t.net>=0?'is-savings':'is-expense'}">${Utils.fmt(t.net)}</td>
-            <td style="font-family:var(--font-mono)">${t.income>0?(t.net/t.income*100).toFixed(0):0}%</td>
+            ${trendData.some(x => x.put) ? `<td>${t.put < 0 ? '−' : ''}${Utils.fmt(Math.abs(t.put))}</td>` : ''}
+            <td class="${t.left>=0?'is-savings':'is-expense'}">${t.left < 0 ? '−' : ''}${Utils.fmt(Math.abs(t.left))}</td>
           </tr>`;}).join('')}
         </tbody></table>` : '<div class="empty-state" style="padding:24px"><div class="empty-state-text">Add transactions to see monthly comparison</div></div>';
 
@@ -2459,26 +2464,27 @@ const Views = {
         }
       } else {
         // Without any income entered, what was earned is not known, so nothing was overspent.
-        const unknown = !(summary.totalIncome > 0) && summary.totalExpense > 0, net = unknown ? summary.totalExpense : summary.left, { saved, paid } = summary;
+        const unknown = !(summary.totalIncome > 0) && summary.totalExpense > 0, net = unknown ? summary.totalExpense : summary.left, { saved, paid } = summary, put = Math.round((saved - paid) * 100) / 100;
         $('hero-label').textContent = unknown ? (isCurrent ? 'Spent so far' : 'Spent') : net >= 0 ? (isCurrent ? 'Left so far this month' : 'Left over') : saved > 0 ? 'Spent and saved more than came in' : 'Spent more than earned';
         Viz.count('hero-amount', 'net-' + m + y, Math.abs(net), Utils.money);
         $('hero-amount').classList.toggle('negative', net < 0);
-        $('hero-meta').textContent = unknown ? 'No income added for this month yet' : `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense - paid)} out${saved > 0 ? ` · ${Utils.fmt(saved)} to savings` : saved < 0 ? ` · ${Utils.fmt(-saved)} from savings` : ''}${paid > 0 ? ` · ${Utils.fmt(paid)} more paid from savings` : ''}`;
+        $('hero-meta').textContent = unknown ? 'No income added for this month yet' : `${Utils.fmt(summary.totalIncome)} in · ${Utils.fmt(summary.totalExpense)} spent${put > 0 ? ` · ${Utils.fmt(put)} to savings` : put < 0 ? ` · ${Utils.fmt(-put)} from savings` : ''}`;
         if (unknown) this._mood('calm'); else this._mood(net >= 0 ? 'good' : 'over', summary.totalIncome > 0 ? net / summary.totalIncome : 0);
         foot.innerHTML = `<button class="btn btn-secondary btn-sm" onclick="App.navigate('budget')">${Icon('wallet')} Set a monthly budget</button><span class="muted">to see what's left to spend each day</span>`;
       }
     },
 
-    _renderWeekly(ws) {
+    async _renderWeekly(ws) {
       const body = document.getElementById('weekly-summary-body');
-      const pctDir = ws.pctChange >= 0 ? '↑' : '↓';
+      const pctDir = ws.pctChange >= 0 ? '↑' : '↓', put = Goals.fromIncome(await Goals.getAll(), ws.start, ws.end) - Goals.paidSum(await Transactions.getByDateRange(ws.start, ws.end));
       const pctColor = ws.pctChange <= 0 ? 'var(--income)' : 'var(--expense)';
       body.innerHTML = `
         <div class="weekly-metric"><span class="weekly-metric-label">Total spent this week</span><span class="weekly-metric-value">${Utils.fmt(ws.spent)}</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">vs last week</span><span class="weekly-metric-value" style="color:${pctColor}">${pctDir} ${Math.abs(ws.pctChange).toFixed(0)}%</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">Top category</span><span class="weekly-metric-value">${ws.topCat ? Utils.esc(ws.topCat.icon)+' '+Utils.esc(ws.topCat.name) : '—'}</span></div>
         <div class="weekly-metric"><span class="weekly-metric-label">No-spend days</span><span class="weekly-metric-value" style="color:var(--income)">${ws.noSpendDays} of ${ws.daysSoFar}</span></div>
-        <div class="weekly-metric"><span class="weekly-metric-label">Income this week</span><span class="weekly-metric-value" style="color:var(--income)">${Utils.fmt(ws.income)}</span></div>`;
+        <div class="weekly-metric"><span class="weekly-metric-label">Income this week</span><span class="weekly-metric-value" style="color:var(--income)">${Utils.fmt(ws.income)}</span></div>
+        <div class="weekly-metric"><span class="weekly-metric-label">${put < 0 ? 'From savings' : 'To savings'} this week</span><span class="weekly-metric-value">${Utils.fmt(Math.abs(put))}</span></div>`;
     },
   },
 
@@ -3648,12 +3654,14 @@ const Views = {
       if (type !== 'monthly') txs.forEach(t => { const row = byMonth[t.date.slice(0, 7)] ??= { inc: 0, exp: 0 }; if (t.type === 'income') row.inc += t.amount; if (t.type === 'expense') row.exp += t.amount; });
       // Amounts are shown without a sign elsewhere, but more going out than coming in must not look like money kept.
       const signed = v => (v < -0.004 ? '−' : '') + Utils.fmt(Math.abs(v));
+      const whole = v => (Math.round(v) < 0 ? '−' : '') + Utils.fmt(Math.abs(Math.round(v))).replace(/[.,]00(?=\D*$)/, '');   // five columns have to fit a phone
+      const pots = await Goals.getAll(), putIn = (from, to, list) => Math.round((Goals.fromIncome(pots, from, to) - Goals.paidSum(list)) * 100) / 100, put = putIn(startDate, endDate, txs), moved = Goals.overview(pots).moves.filter(x => !x.via && x.date >= startDate && x.date <= endDate), movedIn = moved.reduce((s, x) => s + Math.max(0, x.amount), 0), movedOut = moved.reduce((s, x) => s + Math.max(0, -x.amount), 0);
+      if (type !== 'monthly') moved.forEach(x => { byMonth[x.date.slice(0, 7)] ??= { inc: 0, exp: 0 }; });
       const months = Object.keys(byMonth).sort(), oneYear = months[0]?.slice(0, 4) === months[months.length - 1]?.slice(0, 4), change = totalExp - before;
       const versus = !earlier.length ? '' : Math.abs(change) < 0.005 ? 'The same as before' : `${Utils.fmt(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${was.open ? 'by this point last time' : 'the time before'}`;
 
       const won = Challenges.between(startDate, endDate), quiet = await Challenges.quietDays(startDate, endDate);
       // What moved in and out of savings. It is neither income nor spending, so it has its own numbers.
-      const moved = Goals.overview(await Goals.getAll()).moves.filter(x => !x.via && x.date >= startDate && x.date <= endDate), movedIn = moved.reduce((s, x) => s + Math.max(0, x.amount), 0), movedOut = moved.reduce((s, x) => s + Math.max(0, -x.amount), 0);
       if (turn !== this._turn) return;   // another period was picked meanwhile
       const preview = document.getElementById('report-preview');
       preview.innerHTML = `<div class="report-doc" id="report-doc">
@@ -3667,11 +3675,12 @@ const Views = {
           <div class="report-stat-row">
             <div class="report-stat"><span class="report-stat-label">Income</span><span class="report-stat-value" style="color:var(--income)">${Utils.fmt(totalInc)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Spent</span><span class="report-stat-value" style="color:var(--expense)">${Utils.fmt(totalExp)}</span>${versus ? `<span class="report-stat-label">${versus}</span>` : ''}</div>
-            <div class="report-stat"><span class="report-stat-label">Kept</span><span class="report-stat-value" style="color:${net>=0?'var(--income)':'var(--expense)'}">${signed(net)}</span></div>
+            <div class="report-stat"><span class="report-stat-label">${put < 0 ? 'From savings' : 'To savings'}</span><span class="report-stat-value">${Utils.fmt(Math.abs(put))}</span></div>
+            <div class="report-stat"><span class="report-stat-label">Left</span><span class="report-stat-value" style="color:${net-put>-0.005?'var(--income)':'var(--expense)'}">${signed(net - put)}</span></div>
             <div class="report-stat"><span class="report-stat-label">Share kept</span><span class="report-stat-value">${totalInc > 0 ? `${rate.toFixed(1)}%` : '—'}</span></div>
             <div class="report-stat"><span class="report-stat-label">Entries</span><span class="report-stat-value">${txs.length}</span></div>
-            ${movedIn ? `<div class="report-stat"><span class="report-stat-label">Put into savings</span><span class="report-stat-value">${Utils.fmt(movedIn)}</span></div>` : ''}
-            ${movedOut ? `<div class="report-stat"><span class="report-stat-label">Taken out of savings</span><span class="report-stat-value">${Utils.fmt(movedOut)}</span></div>` : ''}
+            ${movedIn && movedOut ? `<div class="report-stat"><span class="report-stat-label">Put into savings</span><span class="report-stat-value">${Utils.fmt(movedIn)}</span></div>` : ''}
+            ${movedIn && movedOut ? `<div class="report-stat"><span class="report-stat-label">Taken out of savings</span><span class="report-stat-value">${Utils.fmt(movedOut)}</span></div>` : ''}
             ${quiet ? `<div class="report-stat"><span class="report-stat-label">Days with nothing spent</span><span class="report-stat-value">${quiet}</span></div>` : ''}
           </div>
         </div>
@@ -3679,8 +3688,8 @@ const Views = {
         ${months.length > 1 ? `<div class="report-section">
           <div class="report-section-title">Month by month</div>
           <table class="data-table by-month" style="font-size:var(--text-sm)">
-            <thead><tr><th>Month</th><th>Income</th><th>Spent</th><th>Kept</th></tr></thead>
-            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k]; return `<tr><td>${new Date(yy, mm - 1, 1).toLocaleDateString('en-US', oneYear ? { month: 'short' } : { month: 'short', year: '2-digit' })}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.inc)}</td><td style="font-family:var(--font-mono)">${Utils.fmt(r.exp)}</td><td style="font-family:var(--font-mono)">${signed(r.inc - r.exp)}</td></tr>`; }).join('')}</tbody>
+            <thead><tr><th>Month</th><th>Income</th><th>Spent</th>${put || moved.length ? '<th>Savings</th>' : ''}<th>Left</th></tr></thead>
+            <tbody>${months.map(k => { const [yy, mm] = k.split('-').map(Number), r = byMonth[k], away = putIn(k + '-01', k + '-31', txs.filter(t => t.date.startsWith(k))); return `<tr><td>${new Date(yy, mm - 1, 1).toLocaleDateString('en-US', oneYear ? { month: 'short' } : { month: 'short', year: '2-digit' })}</td><td style="font-family:var(--font-mono)">${whole(r.inc)}</td><td style="font-family:var(--font-mono)">${whole(r.exp)}</td>${put || moved.length ? `<td style="font-family:var(--font-mono)">${whole(away)}</td>` : ''}<td style="font-family:var(--font-mono)">${whole(r.inc - r.exp - away)}</td></tr>`; }).join('')}</tbody>
           </table>
         </div>` : ''}
 
